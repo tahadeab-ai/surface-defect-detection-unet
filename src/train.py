@@ -366,8 +366,61 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
     return history
 
 
+def run_synthetic_smoke() -> None:
+    """Verify one CPU validation batch with generated inputs and controlled logits."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    height, width = 32, 48
+    with TemporaryDirectory(prefix="unet-smoke-") as work_dir:
+        root = Path(work_dir)
+        raw_dir = root / "raw"
+        raw_dir.mkdir()
+        splits = prepare_dataset_splits(str(raw_dir), str(root / "processed"), seed=42)
+        images, masks = splits["val"]
+        dataset = SurfaceDefectDataset(
+            images, masks, transform=get_validation_transforms((height, width))
+        )
+        batch = next(iter(DataLoader(dataset, batch_size=2, num_workers=0)))
+        images, masks = batch["image"], batch["mask"]
+
+        if images.shape != (2, 3, height, width) or masks.shape != (2, 1, height, width):
+            raise RuntimeError(f"Unexpected batch shapes: images={images.shape}, masks={masks.shape}")
+        if images.device.type != "cpu" or masks.device.type != "cpu":
+            raise RuntimeError("Expected image and mask tensors on CPU")
+        if images.dtype != torch.float32 or masks.dtype != torch.float32:
+            raise RuntimeError("Expected float32 image and mask tensors")
+        if not torch.isfinite(images).all() or not ((masks == 0) | (masks == 1)).all():
+            raise RuntimeError("Expected finite images and binary masks")
+        foreground_counts = masks.sum(dim=(1, 2, 3))
+        if not ((foreground_counts > 0) & (foreground_counts < height * width)).all():
+            raise RuntimeError("Expected foreground and background in both synthetic masks")
+
+        logits = masks * 16 - 8
+        torch.testing.assert_close(compute_batch_metrics(logits, masks), (1.0, 1.0, 1.0, 1.0))
+
+        # Add two false positives and one false negative across the batch.
+        flat_logits = logits.flatten()
+        flat_masks = masks.flatten()
+        flat_logits[(flat_masks == 0).nonzero(as_tuple=True)[0][:2]] = 8
+        flat_logits[(flat_masks == 1).nonzero(as_tuple=True)[0][0]] = -8
+        tp = int(foreground_counts.sum().item()) - 1
+        torch.testing.assert_close(
+            compute_batch_metrics(logits, masks),
+            (tp / (tp + 3), 2 * tp / (2 * tp + 3), tp / (tp + 2), tp / (tp + 1)),
+        )
+
+    print("CPU synthetic smoke passed (validation batch shapes, masks, and foreground metrics).")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Industrial Surface Defect U-Net Training")
     parser.add_argument("--config", type=str, default="configs/config.yaml", help="Path to config.yaml")
+    parser.add_argument(
+        "--smoke-test", action="store_true", help="Check a synthetic CPU validation batch and exit"
+    )
     args = parser.parse_args()
-    train_pipeline(config_path=args.config)
+    if args.smoke_test:
+        run_synthetic_smoke()
+    else:
+        train_pipeline(config_path=args.config)

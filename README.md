@@ -154,6 +154,30 @@ surface-defect-detection-unet/
 
 ---
 
+## CPU synthetic smoke test
+
+From the repository root, run this check in a Python environment with CPU PyTorch
+and the project's validation dependencies. For example, in a fresh Linux Python
+3.12 virtual environment:
+
+```bash
+python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install albumentations==2.0.8 pyyaml tqdm
+NO_ALBUMENTATIONS_UPDATE=1 python -m src.train --smoke-test
+```
+
+The environment variable disables Albumentations' update check. The command generates temporary image–mask pairs and uses the regular dataset,
+validation transforms, PyTorch batching, and foreground metrics. It checks that a
+two-sample batch has float32 images shaped `(2, 3, 32, 48)` and binary float32 masks
+shaped `(2, 1, 32, 48)`. It checks IoU, Dice, precision, and recall against perfect
+and deliberately perturbed predictions, then prints `CPU synthetic smoke passed`.
+Temporary fixtures are cleaned up when the check exits.
+
+This check uses controlled logits. It does not train or run a U-Net, download a
+dataset or weights, or validate benchmark results, checkpoint loading, or Gradio.
+
+---
+
 ## ⚡ Run & Test in Google Colab (One-Click / Step-by-Step)
 
 You can run model inference, test segmentation on sample images, launch the interactive Gradio demo, or execute end-to-end training directly on a free Google Colab **NVIDIA T4 GPU** runtime.
