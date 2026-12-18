@@ -65,6 +65,29 @@ def create_sample_surface_images() -> List[str]:
     return sample_paths
 
 
+MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+MAX_IMAGE_DIMENSION = 4096
+MAX_IMAGE_PIXELS = 4096 * 4096  # Decompression bomb protection
+
+
+def validate_image_input(image: np.ndarray) -> Optional[str]:
+    """Validate uploaded image size and dimensions before inference.
+
+    Returns:
+        Error message string if invalid, or None if valid.
+    """
+    if image.ndim < 2:
+        return "Image must have at least 2 dimensions."
+    height, width = image.shape[:2]
+    if height > MAX_IMAGE_DIMENSION or width > MAX_IMAGE_DIMENSION:
+        return f"Image dimensions ({width}x{height}) exceed maximum allowed ({MAX_IMAGE_DIMENSION}x{MAX_IMAGE_DIMENSION})."
+    if height * width > MAX_IMAGE_PIXELS:
+        return f"Image pixel count ({height * width}) exceeds maximum allowed ({MAX_IMAGE_PIXELS})."
+    if image.nbytes > MAX_IMAGE_BYTES:
+        return f"Image size ({image.nbytes / (1024 * 1024):.1f} MB) exceeds maximum allowed ({MAX_IMAGE_BYTES // (1024 * 1024)} MB)."
+    return None
+
+
 def inspect_surface(
     image: Optional[np.ndarray],
     threshold: float,
@@ -84,6 +107,10 @@ def inspect_surface(
     """
     if image is None:
         return None, None, "⚪ NO INPUT", "0", "0.00%", "0.0 ms"
+
+    validation_error = validate_image_input(image)
+    if validation_error is not None:
+        return None, None, f"## ⚠️ **INVALID INPUT — {validation_error}**", "0", "0.00%", "0.0 ms"
 
     segmenter.min_contour_area = int(min_area)
     res = segmenter.predict_image(image, threshold=threshold)
@@ -201,4 +228,18 @@ with gr.Blocks(theme=custom_theme, title="Industrial Surface Defect Inspection A
 
 
 if __name__ == "__main__":
-    demo.launch(server_name="0.0.0.0", server_port=7860, share=False)
+    server_name = os.environ.get("GRADIO_SERVER_NAME", "127.0.0.1")
+    raw_auth = os.environ.get("GRADIO_AUTH", "").strip()
+    auth = tuple(raw_auth.split(":", 1)) if ":" in raw_auth else None
+    if server_name == "0.0.0.0" and auth is None:
+        logger.warning(
+            "Gradio is bound to 0.0.0.0 without GRADIO_AUTH configured. "
+            "Set GRADIO_AUTH='user:pass' for non-local deployments."
+        )
+    demo.launch(
+        server_name=server_name,
+        server_port=7860,
+        share=False,
+        show_error=False,
+        auth=auth,
+    )
