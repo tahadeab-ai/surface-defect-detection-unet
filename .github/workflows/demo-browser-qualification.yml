@@ -1,17 +1,17 @@
 name: Surface demo missing-light diagnostic
 on:
   push:
-    branches: ['qual/surface-demo-browser-missing-light-97711c2f-v1']
+    branches: ['qual/surface-demo-browser-label-scope-680d8da2-v1']
     paths: ['.github/workflows/demo-browser-qualification.yml']
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-missing-light-97711c2f-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-label-scope-680d8da2-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
-      group: surface-demo-browser-missing-light-97711c2f-v1
+      group: surface-demo-browser-label-scope-680d8da2-v1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -31,8 +31,8 @@ jobs:
               return subprocess.check_output(["git",*args],text=True).strip()
           def need(ok):
               if not ok: raise ValueError("Browser qualification source HOLD")
-          base="97711c2f7b1f729821cd8adebade6e4bcdb46f18"
-          branch="refs/heads/qual/surface-demo-browser-missing-light-97711c2f-v1"
+          base="680d8da25cd280293196d5a37d91e924ff13603e"
+          branch="refs/heads/qual/surface-demo-browser-label-scope-680d8da2-v1"
           workflow=".github/workflows/demo-browser-qualification.yml"
           fixture="tests/demo_browser_fixture.py"
           head=git("rev-parse","HEAD")
@@ -60,11 +60,11 @@ jobs:
               need(stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("rev-parse",base+":"+path)==digest and git("rev-parse","HEAD:"+path)==digest and
                    git("hash-object","--no-filters",path)==digest)
-          pre={workflow:"5ac0729a3aae1b975bccaab537badf602f6fd0f4",fixture:"b19c22bae9395bcdaeec61e88ee8202382bd87df"}
+          pre={workflow:"e262c3e42e3f9f331e542d19f2404d496d672ed4",fixture:"9e6a798f8a72ff91f235e90d1cd3316b85fdc1a8"}
           for path,digest in pre.items():
               need(git("rev-parse",base+":"+path)==digest and stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("hash-object","--no-filters",path)==git("rev-parse","HEAD:"+path))
-          need(git("rev-parse","HEAD:"+fixture)=="9e6a798f8a72ff91f235e90d1cd3316b85fdc1a8")
+          need(git("rev-parse","HEAD:"+fixture)=="d30da5b1a5f87f549a6439d2b8b8dce0a2669b02")
           need(not git("status","--porcelain"))
           tracked=git("ls-files").splitlines()
           need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or
@@ -155,12 +155,14 @@ jobs:
           common=["NETWORK_NAMESPACE_LOOPBACK_ONLY","STAGE_EXACT_SOURCE","REAL_MISSING_CHECKPOINT_REFUSAL",
               "REAL_APP_MODEL_UNAVAILABLE","STAGE_LOOPBACK_LAUNCH","BROWSER_VERSION_PASS","STAGE_MISSING_LIGHT"]
           tail=["STAGE_TEARDOWN","LOOPBACK_TEARDOWN_PASS"]
-          block=["COMPONENT_TEXT_COUNT","COMPONENT_TEXT_VISIBLE","COMPONENT_BLOCK_COUNT"]
+          block=["COMPONENT_LABEL_COUNT","COMPONENT_LABEL_VISIBLE","COMPONENT_BLOCK_COUNT"]
           image=["IMAGE_COUNT","IMAGE_VISIBLE","IMAGE_ELEMENT","IMAGE_LOAD","IMAGE_PIXELS"]
           maybe_remove=["REMOVE_COUNT","REMOVE_CLICK","REMOVE_IMAGE_EMPTY"]
           maybe_open=["MASK_OPEN_CLICK"]
           def possible(remove,opened):
-              labels=["NAVIGATE","STATUS_INITIAL","ANALYZE_DISABLED_INITIAL","UPLOAD"]+block
+              labels=["NAVIGATE","STATUS_INITIAL","ANALYZE_DISABLED_INITIAL","UPLOAD",
+                  "INPUT_GLOBAL_TEXT_COUNT","INPUT_COMPONENT_LABEL_COUNT","INPUT_COMPONENT_LABEL_VISIBLE",
+                  "INPUT_EXAMPLES_HEADER_COUNT","INPUT_EXAMPLES_HEADER_VISIBLE","INPUT_LABEL_PARTITION_PASS"]+block
               if remove: labels+=maybe_remove
               labels+=["UPLOAD_BUTTON_COUNT","UPLOAD_BUTTON_ENABLED","UPLOAD_CHOOSER","UPLOAD_FILES"]+image
               labels+=["STATUS_AFTER_UPLOAD","ANALYZE_DISABLED_AFTER_UPLOAD","EMPTY_RESULT"]
@@ -172,7 +174,7 @@ jobs:
               labels+=block*3+["LAYOUT_ITEM_VISIBLE","LAYOUT_ITEM_BOUNDS"]*5+["LAYOUT_BUTTON_HEIGHT"]
               labels+=["TITLE_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED",
                   "STATUS_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED"]
-              return ["STAGE_DIAG_"+x for x in labels]+["CONTRAST_MISSING_LIGHT","STAGE_DIAG_COUNTS",
+              return [x if x=="INPUT_LABEL_PARTITION_PASS" else "STAGE_DIAG_"+x for x in labels]+["CONTRAST_MISSING_LIGHT","STAGE_DIAG_COUNTS",
                   "DIAGNOSTIC_MISSING_LIGHT_ALL_PREDICATES_PASS"]
           schedules=[possible(r,o) for r in (False,True) for o in (False,True)]
           def valid(wanted,row):

@@ -89,10 +89,30 @@ def fixture_image(path, width, height, rgb):
     return hashlib.sha256(image.tobytes()).hexdigest()
 
 
+def component_label(page, label):
+    # Gradio 6.34.0 BlockLabel.svelte: a real label with this exact test id.
+    # Examples uses the same input text in a separate table columnheader.
+    return page.locator('label[data-testid="block-label"]').and_(page.get_by_text(label, exact=True))
+
+
+def prove_input_label_partition(page):
+    all_text = page.get_by_text(INPUT_LABEL, exact=True)
+    item = component_label(page, INPUT_LABEL)
+    header = page.locator('th[role="columnheader"]').and_(page.get_by_role("columnheader", name=INPUT_LABEL, exact=True)).and_(all_text)
+    diag_expect("INPUT_GLOBAL_TEXT_COUNT", all_text).to_have_count(2)
+    diag_expect("INPUT_COMPONENT_LABEL_COUNT", item).to_have_count(1)
+    diag_expect("INPUT_COMPONENT_LABEL_VISIBLE", item).to_be_visible()
+    diag_expect("INPUT_EXAMPLES_HEADER_COUNT", header).to_have_count(1)
+    diag_expect("INPUT_EXAMPLES_HEADER_VISIBLE", header).to_be_visible()
+    # Distinct HTML element types and exact total 2 establish the partition;
+    # no generic title or example row can become the upload owner.
+    marker("INPUT_LABEL_PARTITION_PASS")
+
+
 def component_block(page, label):
-    item = page.get_by_text(label, exact=True)
-    diag_expect("COMPONENT_TEXT_COUNT", item).to_have_count(1)
-    diag_expect("COMPONENT_TEXT_VISIBLE", item).to_be_visible()
+    item = component_label(page, label)
+    diag_expect("COMPONENT_LABEL_COUNT", item).to_have_count(1)
+    diag_expect("COMPONENT_LABEL_VISIBLE", item).to_be_visible()
     # Verified against Gradio 6.34.0 Block.svelte: nearest .block wrapper.
     block = item.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' block ')][1]")
     diag_expect("COMPONENT_BLOCK_COUNT", block).to_have_count(1)
@@ -330,6 +350,7 @@ def main(args):
                     diag_expect("STATUS_INITIAL", status).to_be_visible()
                     diag_expect("ANALYZE_DISABLED_INITIAL", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
                     stage("DIAG_UPLOAD")
+                    prove_input_label_partition(page)
                     upload(page, first, 96, 64, first_color)
                     diag_expect("STATUS_AFTER_UPLOAD", status).to_be_visible()
                     diag_expect("ANALYZE_DISABLED_AFTER_UPLOAD", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
