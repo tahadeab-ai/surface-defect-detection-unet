@@ -1,17 +1,17 @@
-name: Surface demo browser qualification
+name: Surface demo missing-light diagnostic
 on:
   push:
-    branches: ['qual/surface-demo-browser-8451ff46-v1']
+    branches: ['qual/surface-demo-browser-missing-light-97711c2f-v1']
     paths: ['.github/workflows/demo-browser-qualification.yml']
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-8451ff46-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-missing-light-97711c2f-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
-      group: surface-demo-browser-8451ff46-v1
+      group: surface-demo-browser-missing-light-97711c2f-v1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -31,8 +31,8 @@ jobs:
               return subprocess.check_output(["git",*args],text=True).strip()
           def need(ok):
               if not ok: raise ValueError("Browser qualification source HOLD")
-          base="8451ff460f64fd3ba266ced55b221d74f373f59d"
-          branch="refs/heads/qual/surface-demo-browser-8451ff46-v1"
+          base="97711c2f7b1f729821cd8adebade6e4bcdb46f18"
+          branch="refs/heads/qual/surface-demo-browser-missing-light-97711c2f-v1"
           workflow=".github/workflows/demo-browser-qualification.yml"
           fixture="tests/demo_browser_fixture.py"
           head=git("rev-parse","HEAD")
@@ -45,7 +45,7 @@ jobs:
                os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and
                os.environ["GITHUB_WORKFLOW_SHA"]==head and
                os.environ["GITHUB_WORKFLOW_REF"]==f"tahadeab-ai/surface-defect-detection-unet/{workflow}@{branch}")
-          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(["A\t"+workflow,"A\t"+fixture]))
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(["M\t"+workflow,"M\t"+fixture]))
           pins={"app/app.py":"f3fceffb45579f3446df9a554f54a5d816de9c90",
                 "src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a",
                 "src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0",
@@ -60,10 +60,11 @@ jobs:
               need(stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("rev-parse",base+":"+path)==digest and git("rev-parse","HEAD:"+path)==digest and
                    git("hash-object","--no-filters",path)==digest)
-          for path in (workflow,fixture):
-              need(not git("ls-tree",base,path) and stat.S_ISREG(Path(path).lstat().st_mode) and
+          pre={workflow:"5ac0729a3aae1b975bccaab537badf602f6fd0f4",fixture:"b19c22bae9395bcdaeec61e88ee8202382bd87df"}
+          for path,digest in pre.items():
+              need(git("rev-parse",base+":"+path)==digest and stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("hash-object","--no-filters",path)==git("rev-parse","HEAD:"+path))
-          need(git("rev-parse","HEAD:"+fixture)=="b19c22bae9395bcdaeec61e88ee8202382bd87df")
+          need(git("rev-parse","HEAD:"+fixture)=="9e6a798f8a72ff91f235e90d1cd3316b85fdc1a8")
           need(not git("status","--porcelain"))
           tracked=git("ls-files").splitlines()
           need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or
@@ -105,7 +106,7 @@ jobs:
           assert (Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"])/"chromium_headless_shell-1260").is_dir()
           print("SURFACE_BROWSER_TOOLCHAIN_PASS gradio=6.34.0 playwright=1.66.1 chromium=161.0.8219.4 revision=1260 cpu=2.7.1")
           PY
-      - name: Two separately owned isolated loopback browser cases
+      - name: One owned isolated missing-light diagnostic
         shell: bash
         run: |
           set -euo pipefail
@@ -116,7 +117,7 @@ jobs:
           test ! -e "$screens"
           mkdir "$screens"
           test "$(id -u)" != 0
-          for mode in missing fixture; do
+          for mode in missing; do
             mkdir "$work/home-$mode" "$work/gradio-$mode"
             report="$work/$mode-private.log"
             test ! -e "$report"
@@ -151,75 +152,57 @@ jobs:
               print("SURFACE_BROWSER_PRIVATE_LOG_BOUND_HOLD")
               raise ValueError("Browser fixture receipt held")
           rows=[line.removeprefix("SURFACE_BROWSER_") for line in p.read_text(encoding="utf-8",errors="strict").splitlines() if line.startswith("SURFACE_BROWSER_")]
-          common=["NETWORK_NAMESPACE_LOOPBACK_ONLY","STAGE_EXACT_SOURCE","REAL_MISSING_CHECKPOINT_REFUSAL"]
+          common=["NETWORK_NAMESPACE_LOOPBACK_ONLY","STAGE_EXACT_SOURCE","REAL_MISSING_CHECKPOINT_REFUSAL",
+              "REAL_APP_MODEL_UNAVAILABLE","STAGE_LOOPBACK_LAUNCH","BROWSER_VERSION_PASS","STAGE_MISSING_LIGHT"]
           tail=["STAGE_TEARDOWN","LOOPBACK_TEARDOWN_PASS"]
-          middle=["REAL_APP_MODEL_UNAVAILABLE","STAGE_LOOPBACK_LAUNCH","BROWSER_VERSION_PASS"] if mode=="missing" else ["FIXTURE_SYNTHETIC_SUBCLASS_ONLY","STAGE_LOOPBACK_LAUNCH","BROWSER_VERSION_PASS"]
-          if mode=="missing":
-              expected=common+middle+["STAGE_MISSING_LIGHT","CONTRAST_MISSING_LIGHT","MISSING_LIGHT_UI_PASS",
-                  "STAGE_MISSING_DARK","CONTRAST_MISSING_DARK","MISSING_DARK_UI_PASS","MISSING_EXACT_ANALYSIS_REQUESTS_0"]+tail
-          else:
-              assert mode=="fixture"
-              expected=common+middle+["STAGE_FIXTURE_READY","INPUT_EDIT_ZERO_CALLS","STAGE_FIRST_HELD",
-                  "FIRST_INFLIGHT_EDIT_NO_EXTRA_CALL","STAGE_FIRST_BOUND","CONTRAST_FIRST","FIRST_SNAPSHOT_BOUND_PASS",
-                  "STAGE_SECOND_BOUND","CONTRAST_SECOND","SECOND_NO_REGION_COMPACT_PASS","STAGE_THIRD_ERROR",
-                  "THIRD_FAILURE_CLEARS_PASS","FIXTURE_EXACT_ANALYSIS_CALLS_3"]+tail
+          block=["COMPONENT_TEXT_COUNT","COMPONENT_TEXT_VISIBLE","COMPONENT_BLOCK_COUNT"]
+          image=["IMAGE_COUNT","IMAGE_VISIBLE","IMAGE_ELEMENT","IMAGE_LOAD","IMAGE_PIXELS"]
+          maybe_remove=["REMOVE_COUNT","REMOVE_CLICK","REMOVE_IMAGE_EMPTY"]
+          maybe_open=["MASK_OPEN_CLICK"]
+          def possible(remove,opened):
+              labels=["NAVIGATE","STATUS_INITIAL","ANALYZE_DISABLED_INITIAL","UPLOAD"]+block
+              if remove: labels+=maybe_remove
+              labels+=["UPLOAD_BUTTON_COUNT","UPLOAD_BUTTON_ENABLED","UPLOAD_CHOOSER","UPLOAD_FILES"]+image
+              labels+=["STATUS_AFTER_UPLOAD","ANALYZE_DISABLED_AFTER_UPLOAD","EMPTY_RESULT"]
+              labels+=block+["EMPTY_SUBMITTED_IMAGE"]+block+["EMPTY_OVERLAY_IMAGE"]
+              labels+=["EMPTY_METRIC_HEADING","EMPTY_METRIC_PLACEHOLDER"]*3+["EMPTY_SUBMISSION_TEXT"]
+              labels+=["MASK","MASK_ACCORDION_COUNT","MASK_OPEN_STATE"]
+              if opened: labels+=maybe_open
+              labels+=block+["MASK_IMAGE_EMPTY","LAYOUT","LAYOUT_VIEWPORT","LAYOUT_SCHEME","LAYOUT_OVERFLOW"]
+              labels+=block*3+["LAYOUT_ITEM_VISIBLE","LAYOUT_ITEM_BOUNDS"]*5+["LAYOUT_BUTTON_HEIGHT"]
+              labels+=["TITLE_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED",
+                  "STATUS_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED"]
+              return ["STAGE_DIAG_"+x for x in labels]+["CONTRAST_MISSING_LIGHT","STAGE_DIAG_COUNTS",
+                  "DIAGNOSTIC_MISSING_LIGHT_ALL_PREDICATES_PASS"]
+          schedules=[possible(r,o) for r in (False,True) for o in (False,True)]
           def valid(wanted,row):
-              if not wanted.startswith("CONTRAST_"): return wanted==row
-              count=2 if wanted.startswith("CONTRAST_MISSING_") else 1
-              match=re.fullmatch(re.escape(wanted)+(r" ([0-9]{1,2}\.[0-9]{2})"*count),row)
+              if wanted!="CONTRAST_MISSING_LIGHT": return wanted==row
+              match=re.fullmatch(r"CONTRAST_MISSING_LIGHT ([0-9]{1,2}\\.[0-9]{2}) ([0-9]{1,2}\\.[0-9]{2})",row)
               return bool(match and all(4.5<=float(x)<=21 for x in match.groups()))
-          matched=0
-          for wanted,row in zip(expected,rows):
-              if not valid(wanted,row): break
-              print("SURFACE_BROWSER_"+row)
-              matched+=1
-          if cap!="0" or child!="0" or matched!=len(expected) or len(rows)!=len(expected):
-              if matched<len(rows) and re.fullmatch(r"HOLD_[A-Z_]+_(BROWSER_TIMEOUT|ASSERTION|CHECK|OS|OTHER)",rows[matched]) and len(rows)==matched+1:
-                  print("SURFACE_BROWSER_"+rows[matched])
-              print("SURFACE_BROWSER_CASE_HOLD "+mode+" matched="+str(matched)+"/"+str(len(expected)))
-              raise ValueError("Browser fixture receipt held")
-          print("SURFACE_BROWSER_CASE_PASS "+mode)
+          def prefix(got,wanted):
+              return len(got)<=len(wanted) and all(valid(a,b) for a,b in zip(wanted,got))
+          if mode!="missing" or cap!="0" or rows[:len(common)]!=common:
+              print("SURFACE_BROWSER_DIAGNOSTIC_ADMISSION_HOLD")
+              raise ValueError("Browser diagnostic receipt held")
+          if len(rows)<len(common)+4 or rows[-3:-1]!=tail:
+              print("SURFACE_BROWSER_DIAGNOSTIC_TEARDOWN_HOLD")
+              raise ValueError("Browser diagnostic receipt held")
+          observed=rows[len(common):-3]
+          last=rows[-1]
+          settled_failure=(child=="2" and bool(observed) and
+              any(prefix(observed,schedule) for schedule in schedules) and
+              observed[-1].startswith("STAGE_DIAG_") and
+              last in { "DIAGNOSTIC_FAILURE_"+observed[-1].removeprefix("STAGE_")+"_"+category
+                  for category in ("BROWSER_TIMEOUT","ASSERTION","CHECK","OS","OTHER") })
+          settled_complete=(child=="0" and any(len(observed)==len(schedule) and prefix(observed,schedule)
+              for schedule in schedules) and last=="DIAGNOSTIC_ONLY_COMPLETE")
+          if not (settled_failure or settled_complete):
+              print("SURFACE_BROWSER_DIAGNOSTIC_SEQUENCE_HOLD")
+              raise ValueError("Browser diagnostic receipt held")
+          for row in rows: print("SURFACE_BROWSER_"+row)
+          print("SURFACE_BROWSER_DIAGNOSTIC_RECEIPT_ONLY_NO_UI_ADMISSION")
           PY
           done
-      - name: Validate only five private synthetic screenshot files
-        shell: bash
-        run: |
-          set -euo pipefail
-          work="$RUNNER_TEMP/surface-demo-browser"
-          "$work/venv/bin/python" -B -I - <<'PY'
-          import hashlib,json,os,re,stat,struct
-          from pathlib import Path
-          work=Path(os.environ["RUNNER_TEMP"])/"surface-demo-browser"
-          source=work/"screens"
-          expected={"missing-light.png":(1280,900),"missing-dark.png":(390,844),
-                    "fixture-positive-light.png":(1280,900),"fixture-zero-dark.png":(390,844),
-                    "fixture-error-dark.png":(390,844)}
-          assert {p.name for p in source.iterdir()}==set(expected)
-          contrast_rows=[]
-          for mode in ("missing","fixture"):
-              log=(work/(mode+"-private.log")).read_text(encoding="utf-8")
-              for row in log.splitlines():
-                  if re.fullmatch(r"SURFACE_BROWSER_CONTRAST_(MISSING_LIGHT|MISSING_DARK|FIRST|SECOND)( [0-9]{1,2}\.[0-9]{2}){1,2}",row):
-                      contrast_rows.append(row)
-          assert len(contrast_rows)==4
-          receipt={"head":os.environ["GITHUB_SHA"],"base":"8451ff460f64fd3ba266ced55b221d74f373f59d",
-                   "scope":"actual local Gradio UI; real missing checkpoint and fixture-only deterministic synthetic logits; no real model or user data",
-                   "gradio":"6.34.0","playwright":"1.66.1","chromium":"161.0.8219.4","revision":"1260",
-                   "sampled_contrast":contrast_rows,"screenshots":[]}
-          for name,minimum in expected.items():
-              p=source/name; st=p.lstat()
-              assert stat.S_ISREG(st.st_mode) and 33<=st.st_size<=4194304
-              with p.open("rb") as handle: data=handle.read(4194305)
-              assert len(data)==st.st_size and data[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" and data[-8:-4]==b"IEND"
-              width,height=struct.unpack(">II",data[16:24])
-              assert width==minimum[0] and minimum[1]<=height<=5000
-              digest=hashlib.sha256(data).hexdigest()
-              receipt["screenshots"].append({"file":name,"bytes":len(data),"sha256":digest,"width":width,"height":height})
-              print("SURFACE_BROWSER_SYNTHETIC_SCREENSHOT "+name+" "+digest)
-          with (source/"manifest.json").open("x",encoding="utf-8") as handle:
-              json.dump(receipt,handle,indent=2)
-          print("SURFACE_BROWSER_SCREENSHOT_RECEIPT_PASS count=5")
-          PY
       - name: Verify unchanged tracked source and no checkpoint
         if: always() && steps.source.outcome == 'success'
         shell: bash
@@ -230,17 +213,6 @@ jobs:
           test -z "$(git status --porcelain)"
           test ! -e checkpoints
           test ! -e data
-          echo SURFACE_BROWSER_TRACKED_SOURCE_MODEL_UNCHANGED
-      - name: Retain only bounded synthetic UI screenshots for independent visual review
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: surface-demo-browser-synthetic-8451ff46-v1
-          path: |
-            ${{ runner.temp }}/surface-demo-browser/screens/missing-light.png
-            ${{ runner.temp }}/surface-demo-browser/screens/missing-dark.png
-            ${{ runner.temp }}/surface-demo-browser/screens/fixture-positive-light.png
-            ${{ runner.temp }}/surface-demo-browser/screens/fixture-zero-dark.png
-            ${{ runner.temp }}/surface-demo-browser/screens/fixture-error-dark.png
-            ${{ runner.temp }}/surface-demo-browser/screens/manifest.json
-          if-no-files-found: error
-          retention-days: 1
+          test -d "$RUNNER_TEMP/surface-demo-browser/screens"
+          test -z "$(find "$RUNNER_TEMP/surface-demo-browser/screens" -mindepth 1 -maxdepth 1 -print -quit)"
+          echo SURFACE_BROWSER_TRACKED_SOURCE_MODEL_UNCHANGED_NO_SCREENSHOTS
