@@ -236,7 +236,7 @@ def test_module_entry_and_examples_do_not_claim_benchmark_generation():
     with pytest.raises(SystemExit, match="disabled"):
         exec(compile(ast.fix_missing_locations(entry), "src/inference.py", "exec"), {"__name__": "__main__"})
     app = (ROOT / "app/app.py").read_text(encoding="utf-8")
-    assert "Synthetic Demo Images (Not Benchmark Data)" in app
+    assert "Synthetic example textures — not benchmark or verified labels" in app
     assert "Sample Benchmark Images" not in app
 
 

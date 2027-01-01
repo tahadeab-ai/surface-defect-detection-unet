@@ -1,0 +1,351 @@
+name: Surface demo stacked exact dependency and missing-checkpoint matrix
+on:
+  push:
+    branches: ['qual/surface-demo-stack-e8a8d553-v1']
+    paths: ['.github/workflows/demo-browser-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-stack-e8a8d553-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: surface-demo-stack-e8a8d553-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact candidate source and owner first-push admission
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Browser qualification source HOLD")
+          base="e8a8d553906364bb89c8ce7fb9c948e6a5caea2d"
+          branch="refs/heads/qual/surface-demo-stack-e8a8d553-v1"
+          workflow=".github/workflows/demo-browser-qualification.yml"
+          fixture="tests/demo_browser_fixture.py"
+          head=git("rev-parse","HEAD")
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("ref")==branch and
+               event.get("created") is True and event.get("deleted") is False and
+               event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_EVENT_NAME"]=="push" and
+               os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==f"tahadeab-ai/surface-defect-detection-unet/{workflow}@{branch}")
+          allowed={"app/app.py":"M","src/inference.py":"M","tests/test_demo_presentation.py":"A","requirements.txt":"M","tests/test_inference_admission.py":"M","tests/demo_browser_fixture.py":"A",".github/workflows/demo-browser-qualification.yml":"A"}
+          before={"app/app.py":"3e610538636d966806d7b1ca73497d5ec8af00f0","src/inference.py":"1adbd0aca9c38a90840336e23ba0c6937af1f99e","requirements.txt":"73a02f5aad4d036229ee307fa71c90ff52841d53","tests/test_inference_admission.py":"f9872c3359a058a0701ee0b8c75ec65bbeefbc01","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"a49b5e1aa6ab0e49f43be71b9ffdc0bd7ddf9519","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84",".github/workflows/inference-tests.yml":"50d6473a79bb06ad552fd774596aaf7c059502d8","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d"}
+          after={"app/app.py":"0b701fa948574100183014b82612116f856ed642","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"a49b5e1aa6ab0e49f43be71b9ffdc0bd7ddf9519","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84",".github/workflows/inference-tests.yml":"50d6473a79bb06ad552fd774596aaf7c059502d8","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc","tests/demo_browser_fixture.py":"dfb825683a48063db354e6dae66079086da40437"}
+          need(len(allowed)==7 and len(before)==10 and len(after)==12)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==
+               sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and
+                   git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and
+               git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or
+                       p.startswith(("checkpoints/","data/raw/","data/processed/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("data").exists())
+          print("SURFACE_BROWSER_SOURCE_PASS pins=10 post=12 delta=7")
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Install exact top-level CPU and local browser tools before isolation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          gradio_requirement="$(grep -Fx 'gradio==6.34.0' requirements.txt)"
+          test "$gradio_requirement" = 'gradio==6.34.0'
+          "$py" -m pip install --only-binary=:all: --disable-pip-version-check numpy==1.26.4 opencv-python-headless==4.10.0.84 "$gradio_requirement" playwright==1.66.1 pytest==8.3.5
+          "$py" -m pip install --only-binary=:all: --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          "$py" -m pip check
+          export PLAYWRIGHT_BROWSERS_PATH="$work/browser"
+          "$py" -m playwright install --with-deps --only-shell chromium
+          "$py" -B -I - <<'PY'
+          import importlib.metadata,json,os
+          from pathlib import Path
+          import playwright
+          from importlib.metadata import version
+          import cv2,gradio,numpy,torch
+          assert version("playwright")=="1.66.1" and gradio.__version__=="6.34.0" and numpy.__version__=="1.26.4"
+          assert cv2.__version__=="4.10.0" and torch.__version__.split("+")[0]=="2.7.1" and torch.version.cuda is None
+          manifest=Path(playwright.__file__).parent/"driver/package/browsers.json"
+          rows=json.loads(manifest.read_text())["browsers"]
+          for name in ("chromium","chromium-headless-shell"):
+              expected=[x for x in rows if x.get("name")==name]
+              assert len(expected)==1 and expected[0].get("revision")=="1260" and expected[0].get("browserVersion")=="161.0.8219.4"
+          assert (Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"])/"chromium_headless_shell-1260").is_dir()
+          print("SURFACE_BROWSER_TOOLCHAIN_PASS gradio=6.34.0 playwright=1.66.1 chromium=161.0.8219.4 revision=1260 cpu=2.7.1")
+          PY
+      - name: Verify existing 46 source safety cases against stacked app
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          py="$work/venv/bin/python"
+          test ! -e "$RUNNER_TEMP/source-tests.xml"
+          test ! -L "$RUNNER_TEMP/source-tests.xml"
+          timeout --signal=TERM --kill-after=10s 120s "$py" -B -m pytest -q -p no:cacheprovider tests/test_security.py tests/test_inference_admission.py --junitxml="$RUNNER_TEMP/source-tests.xml"
+          "$py" -B -I - <<'PY'
+          import os,stat
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path=Path(os.environ["RUNNER_TEMP"])/"source-tests.xml"
+          st=path.lstat()
+          assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144
+          root=ET.parse(path).getroot()
+          suites=[root] if root.tag=="testsuite" else root.findall("testsuite")
+          assert len(suites)==1
+          suite,=suites
+          assert int(suite.attrib["tests"])==46
+          assert all(int(suite.attrib.get(k,-1))==0 for k in ("failures","errors","skipped"))
+          cases=suite.findall("testcase")
+          identities={(case.attrib.get("classname"),case.attrib.get("name")) for case in cases}
+          assert len(cases)==len(identities)==46
+          assert {cls for cls,_ in identities}=={"tests.test_security","tests.test_inference_admission"}
+          assert all(case.attrib.get("name") and len(case)==0 for case in cases)
+          assert sum(cls=="tests.test_security" for cls,_ in identities)==6
+          assert sum(cls=="tests.test_inference_admission" for cls,_ in identities)==40
+          print("SURFACE_STACKED_SOURCE_46_ACTUAL_PASS")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: Verify exact 21 model-free presentation cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          py="$work/venv/bin/python"
+          test ! -e "$RUNNER_TEMP/demo-presentation.xml"
+          test ! -L "$RUNNER_TEMP/demo-presentation.xml"
+          timeout --signal=TERM --kill-after=10s 120s "$py" -B -m pytest -q -p no:cacheprovider tests/test_demo_presentation.py --junitxml="$RUNNER_TEMP/demo-presentation.xml"
+          "$py" -B -I - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path = Path(os.environ["RUNNER_TEMP"]) / "demo-presentation.xml"
+          assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 262144
+          root = ET.parse(path).getroot()
+          suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+          assert len(suites) == 1
+          suite, = suites
+          assert int(suite.attrib["tests"]) == 21
+          assert all(int(suite.attrib.get(key, -1)) == 0 for key in ("failures", "errors", "skipped"))
+          cases = suite.findall("testcase")
+          names = ["test_model_unavailable_has_no_prediction_or_inference","test_ready_empty_input_has_explicit_guidance_and_no_inference","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[not RGB]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image1]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image2]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image3]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image4]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image5]","test_invalid_snapshot_settings_refuse_inference[nan-15]","test_invalid_snapshot_settings_refuse_inference[inf-15]","test_invalid_snapshot_settings_refuse_inference[-0.1-15]","test_invalid_snapshot_settings_refuse_inference[1.1-15]","test_invalid_snapshot_settings_refuse_inference[0.5-1.25]","test_invalid_snapshot_settings_refuse_inference[0.5--1]","test_invalid_snapshot_settings_refuse_inference[0.5-inf]","test_model_result_is_neutral_and_bound_to_original_snapshot[False]","test_model_result_is_neutral_and_bound_to_original_snapshot[True]","test_failure_clears_previous_snapshot_and_hides_exception[no-result]","test_failure_clears_previous_snapshot_and_hides_exception[exception]","test_source_has_one_explicit_event_and_no_automatic_inference","test_source_overlay_no_longer_paints_quality_verdict_on_image"]
+          assert len(cases) == len(names) == len(set(names)) == 21
+          assert sorted(c.attrib.get("name") for c in cases) == sorted(names)
+          assert all(c.attrib.get("classname") == "tests.test_demo_presentation" and len(c) == 0 for c in cases)
+          for name in names: print("SURFACE_DEMO_PRESENTATION_CASE_PASS " + name)
+          print("SURFACE_DEMO_PRESENTATION_21_ACTUAL_PASS")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
+      - name: One owned isolated four-case missing-checkpoint matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          py="$work/venv/bin/python"
+          screens="$work/screens"
+          test ! -e "$screens"
+          test ! -L "$screens"
+          mkdir -m 700 "$screens"
+          test "$(id -u)" != 0
+          for mode in missing; do
+            mkdir "$work/home-$mode" "$work/gradio-$mode"
+            report="$work/$mode-private.log"
+            test ! -e "$report"
+            test ! -L "$report"
+            set -C
+            # New PID namespace bounds all descendants to this case. Only
+            # root setup configures its private lo; app/browser runs as the
+            # original runner uid/gid with a clean private environment.
+            set +e
+            sudo timeout --kill-after=10s 480s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc \
+              /bin/bash -c '
+                set -euo pipefail
+                ip link set lo up
+                [[ "$(ip -o link show | wc -l)" == 1 ]]
+                ip -o link show | grep -Eq "^1: lo: "
+                test -z "$(ip -4 route show table main)"
+                test -z "$(ip -6 route show table main)"
+                echo SURFACE_BROWSER_NETWORK_NAMESPACE_LOOPBACK_ONLY
+                exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+                  env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$5/home-$6" LANG=C.UTF-8 \
+                  PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 GRADIO_ANALYTICS_ENABLED=False \
+                  GRADIO_TEMP_DIR="$5/gradio-$6" HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 \
+                  PLAYWRIGHT_BROWSERS_PATH="$5/browser" NO_PROXY="*" \
+                  "$3" -B "$4/tests/demo_browser_fixture.py" --mode "$6" --repo "$4" --case "$5/case-$6" --screens "$5/screens"
+              ' -- "$(id -u)" "$(id -g)" "$py" "$GITHUB_WORKSPACE" "$work" "$mode" 2>&1 | head -c 1048577 > "$report"
+            status=("${PIPESTATUS[@]}")
+            set -e
+            set +C
+            "$py" -B -I - "$mode" "$report" "${status[0]}" "${status[1]}" <<'PY'
+          import itertools,re,stat,sys
+          from pathlib import Path
+          mode,path,child,cap=sys.argv[1:]
+          p=Path(path); st=p.lstat()
+          if not stat.S_ISREG(st.st_mode) or not 0<st.st_size<=1048576:
+              print("SURFACE_BROWSER_PRIVATE_LOG_BOUND_HOLD")
+              raise ValueError("Browser fixture receipt held")
+          rows=[line.removeprefix("SURFACE_BROWSER_") for line in p.read_text(encoding="utf-8",errors="strict").splitlines() if line.startswith("SURFACE_BROWSER_")]
+          common=["NETWORK_NAMESPACE_LOOPBACK_ONLY","STAGE_EXACT_SOURCE","REAL_MISSING_CHECKPOINT_REFUSAL",
+              "REAL_APP_MODEL_UNAVAILABLE","STAGE_LOOPBACK_LAUNCH","BROWSER_VERSION_PASS"]
+          labels=("DESKTOP_LIGHT","DESKTOP_DARK","COMPACT_LIGHT","COMPACT_DARK")
+          tail=["MISSING_MATRIX_ALL_FOUR_NO_ANALYSIS","STAGE_TEARDOWN","LOOPBACK_TEARDOWN_PASS","MISSING_MATRIX_COMPLETE"]
+          block=["COMPONENT_LABEL_COUNT","COMPONENT_LABEL_VISIBLE","COMPONENT_BLOCK_COUNT"]
+          image=["IMAGE_COUNT","IMAGE_VISIBLE","IMAGE_ELEMENT","IMAGE_LOAD","IMAGE_PIXELS"]
+          maybe_remove=["REMOVE_COUNT","REMOVE_CLICK","REMOVE_IMAGE_EMPTY"]
+          maybe_open=["MASK_OPEN_CLICK"]
+          def possible(label,remove,opened):
+              labels=["NAVIGATE","STATUS_INITIAL","ANALYZE_DISABLED_INITIAL","UPLOAD",
+                  "INPUT_GLOBAL_TEXT_COUNT","INPUT_COMPONENT_LABEL_COUNT","INPUT_COMPONENT_LABEL_VISIBLE",
+                  "INPUT_EXAMPLES_HEADER_COUNT","INPUT_LABEL_PARTITION_PASS","EXAMPLES"]
+              labels+=["EXAMPLE_BUTTON_COUNT","EXAMPLE_BUTTON_VISIBLE","EXAMPLE_BUTTON_ENABLED","EXAMPLE_BUTTON_BOUNDS"]*3
+              labels+=["EXAMPLE_RESET_NOTICE","EXAMPLE_SELECT"]+block+image+block
+              if remove: labels+=maybe_remove
+              labels+=["UPLOAD_BUTTON_COUNT","UPLOAD_BUTTON_ENABLED","UPLOAD_CHOOSER","UPLOAD_FILES"]+image
+              labels+=["STATUS_AFTER_UPLOAD","ANALYZE_DISABLED_AFTER_UPLOAD","EMPTY_RESULT"]
+              labels+=block+["EMPTY_SUBMITTED_IMAGE"]+block+["EMPTY_OVERLAY_IMAGE"]
+              labels+=["EMPTY_METRIC_HEADING","EMPTY_METRIC_PLACEHOLDER","METRIC_HEADING_BOUNDS"]*3+["EMPTY_SUBMISSION_TEXT"]
+              labels+=["MASK","MASK_ACCORDION_COUNT","MASK_OPEN_STATE"]
+              if opened: labels+=maybe_open
+              labels+=block+["MASK_IMAGE_EMPTY","LAYOUT","LAYOUT_VIEWPORT","LAYOUT_SCHEME","LAYOUT_OVERFLOW"]
+              labels+=block*3+["LAYOUT_ITEM_VISIBLE","LAYOUT_ITEM_BOUNDS"]*5+["LAYOUT_BUTTON_HEIGHT"]
+              labels+=(block+["EMPTY_OUTPUT_HEIGHT"])*3
+              labels+=["TITLE_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED",
+                  "STATUS_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED"]
+              return ["STAGE_MISSING_"+label]+[x if x=="INPUT_LABEL_PARTITION_PASS" else "STAGE_DIAG_"+x for x in labels]+["CONTRAST_MISSING_"+label,"STAGE_DIAG_COUNTS","STAGE_DIAG_CAPTURE","STAGE_DIAG_POST_CAPTURE_COUNTS","STAGE_DIAG_CONTEXT_CLOSED_COUNTS","MISSING_MATRIX_CASE_PASS_"+label]
+          per_case=[[possible(label,r,o) for r in (False,True) for o in (False,True)] for label in labels]
+          schedules=[common+list(itertools.chain.from_iterable(cases))+tail for cases in itertools.product(*per_case)]
+          def valid(wanted,row):
+              if not wanted.startswith("CONTRAST_MISSING_"): return wanted==row
+              match=re.fullmatch(re.escape(wanted)+r" ([0-9]{1,2}\.[0-9]{2}) ([0-9]{1,2}\.[0-9]{2})",row)
+              return bool(match and all(4.5<=float(x)<=21 for x in match.groups()))
+          assert len(schedules)==256
+          for label in labels:
+              tag="CONTRAST_MISSING_"+label
+              assert valid(tag,tag+" 4.50 21.00")
+              assert not valid(tag,tag+" 4.49 21.00")
+              assert not valid(tag,tag+" 4.50 21.01")
+              assert not valid(tag,tag+" 18x66 8.97")
+          def matched_prefix(schedule):
+              n=0
+              for expected,actual in zip(schedule,rows):
+                  if not valid(expected,actual): break
+                  n+=1
+              return n
+          if mode!="missing" or cap!="0" or child!="0" or not any(len(rows)==len(schedule)==matched_prefix(schedule) for schedule in schedules):
+              # No raw log rows on failure. Only bounded category and last
+              # fixed failure marker, if its case/stage/category are admitted.
+              best=max(matched_prefix(schedule) for schedule in schedules)
+              allowed_stages={x.removeprefix("STAGE_") for schedule in schedules for x in schedule if x.startswith("STAGE_DIAG_")}
+              suffix=rows[-1] if rows else ""
+              known={f"MATRIX_FAILURE_{label}_{stage}_{category}" for label in labels for stage in allowed_stages
+                  for category in ("BROWSER_TIMEOUT","ASSERTION","CHECK","OS","OTHER")}
+              if suffix in known: print("SURFACE_BROWSER_"+suffix)
+              print(f"SURFACE_BROWSER_MATRIX_HOLD observed={len(rows)} matched={best}")
+              raise ValueError("Browser matrix receipt held")
+          for row in rows: print("SURFACE_BROWSER_"+row)
+          print("SURFACE_BROWSER_MISSING_MATRIX_ALL_GATES_PASS cases=4")
+          PY
+          done
+      - name: Seal four actual missing-checkpoint synthetic screenshot files
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          "$work/venv/bin/python" -B -I - <<'PY'
+          import hashlib,json,os,re,stat,struct
+          from pathlib import Path
+          work=Path(os.environ["RUNNER_TEMP"])/"surface-demo-browser"
+          source=work/"screens"
+          assert stat.S_ISDIR(source.lstat().st_mode)
+          expected={"missing-desktop-light.png":(1280,900),"missing-desktop-dark.png":(1280,900),
+                    "missing-compact-light.png":(390,844),"missing-compact-dark.png":(390,844)}
+          assert {p.name for p in source.iterdir()}==set(expected)
+          labels=("DESKTOP_LIGHT","DESKTOP_DARK","COMPACT_LIGHT","COMPACT_DARK")
+          log=work/"missing-private.log"
+          st=log.lstat()
+          assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=1048576
+          contrasts=[]
+          for row in log.read_text(encoding="utf-8").splitlines():
+              match=re.fullmatch(r"SURFACE_BROWSER_CONTRAST_MISSING_(DESKTOP_LIGHT|DESKTOP_DARK|COMPACT_LIGHT|COMPACT_DARK) ([0-9]{1,2}\.[0-9]{2}) ([0-9]{1,2}\.[0-9]{2})",row)
+              if match:
+                  assert all(4.5<=float(x)<=21 for x in match.groups()[1:])
+                  contrasts.append({"case":match[1],"title":float(match[2]),"status":float(match[3])})
+          assert [r["case"] for r in contrasts]==list(labels)
+          receipt={"head":os.environ["GITHUB_SHA"],"base":"e8a8d553906364bb89c8ce7fb9c948e6a5caea2d",
+                   "scope":"Actual local Gradio browser responsive gallery and metric renders of real missing checkpoint with synthetic example selection and uploaded image; no analysis, model, user data, or release.",
+                   "gradio":"6.34.0","playwright":"1.66.1","chromium":"161.0.8219.4","revision":"1260",
+                   "sampled_contrast":contrasts,"screenshots":[]}
+          for name,minimum in expected.items():
+              p=source/name; st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and 33<=st.st_size<=4194304
+              with p.open("rb") as handle: data=handle.read(4194305)
+              assert len(data)==st.st_size and data[:16]==b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" and data[-8:-4]==b"IEND"
+              width,height=struct.unpack(">II",data[16:24])
+              assert width==minimum[0] and minimum[1]<=height<=5000
+              digest=hashlib.sha256(data).hexdigest()
+              receipt["screenshots"].append({"file":name,"bytes":len(data),"sha256":digest,"width":width,"height":height})
+              print("SURFACE_BROWSER_MISSING_MATRIX_SCREENSHOT "+name+" "+digest)
+          with (source/"manifest.json").open("x",encoding="utf-8") as handle:
+              json.dump(receipt,handle,indent=2)
+          assert {p.name for p in source.iterdir()}==set(expected)|{"manifest.json"}
+          print("SURFACE_BROWSER_SCREENSHOT_RECEIPT_PASS count=4")
+          PY
+      - name: Verify unchanged tracked source and no checkpoint
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git status --porcelain)"
+          test ! -e checkpoints
+          test ! -e data
+          echo SURFACE_BROWSER_TRACKED_SOURCE_MODEL_UNCHANGED
+      - name: Retain only four qualified missing-checkpoint synthetic browser screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: surface-demo-stack-e8a8d553-v1
+          path: |
+            ${{ runner.temp }}/surface-demo-browser/screens/missing-desktop-light.png
+            ${{ runner.temp }}/surface-demo-browser/screens/missing-desktop-dark.png
+            ${{ runner.temp }}/surface-demo-browser/screens/missing-compact-light.png
+            ${{ runner.temp }}/surface-demo-browser/screens/missing-compact-dark.png
+            ${{ runner.temp }}/surface-demo-browser/screens/manifest.json
+          if-no-files-found: error
+          retention-days: 1
