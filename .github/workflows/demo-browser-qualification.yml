@@ -1,17 +1,17 @@
-name: Surface demo real missing-checkpoint browser matrix
+name: Surface demo responsive layout real missing-checkpoint matrix
 on:
   push:
-    branches: ['qual/surface-demo-browser-missing-matrix-5f3b7963-v1']
+    branches: ['qual/surface-demo-responsive-layout-2198a7f9-v1']
     paths: ['.github/workflows/demo-browser-qualification.yml']
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-missing-matrix-5f3b7963-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-responsive-layout-2198a7f9-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
-      group: surface-demo-browser-missing-matrix-5f3b7963-v1
+      group: surface-demo-responsive-layout-2198a7f9-v1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -31,8 +31,8 @@ jobs:
               return subprocess.check_output(["git",*args],text=True).strip()
           def need(ok):
               if not ok: raise ValueError("Browser qualification source HOLD")
-          base="5f3b79631ed69c41de568e1edf479a460609d521"
-          branch="refs/heads/qual/surface-demo-browser-missing-matrix-5f3b7963-v1"
+          base="2198a7f9fa1f1bc022b8266bd82eafc2a4610cc1"
+          branch="refs/heads/qual/surface-demo-responsive-layout-2198a7f9-v1"
           workflow=".github/workflows/demo-browser-qualification.yml"
           fixture="tests/demo_browser_fixture.py"
           head=git("rev-parse","HEAD")
@@ -45,7 +45,7 @@ jobs:
                os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and
                os.environ["GITHUB_WORKFLOW_SHA"]==head and
                os.environ["GITHUB_WORKFLOW_REF"]==f"tahadeab-ai/surface-defect-detection-unet/{workflow}@{branch}")
-          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(["M\t"+workflow,"M\t"+fixture]))
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(["M\t"+workflow,"M\t"+fixture,"M\tapp/app.py","M\ttests/test_demo_presentation.py"]))
           pins={"app/app.py":"f3fceffb45579f3446df9a554f54a5d816de9c90",
                 "src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a",
                 "src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0",
@@ -56,21 +56,24 @@ jobs:
                 ".github/workflows/demo-presentation.yml":"2fe63a00b0caecde72674e686d7165c8212ac0a0",
                 ".github/workflows/inference-tests.yml":"50d6473a79bb06ad552fd774596aaf7c059502d8"}
           need(len(pins)==9)
+          changed={"app/app.py":"0b701fa948574100183014b82612116f856ed642",
+                   "tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc"}
           for path,digest in pins.items():
+              expected=changed.get(path,digest)
               need(stat.S_ISREG(Path(path).lstat().st_mode) and
-                   git("rev-parse",base+":"+path)==digest and git("rev-parse","HEAD:"+path)==digest and
-                   git("hash-object","--no-filters",path)==digest)
-          pre={workflow:"ca34f342df2b4ce93cb6d33a922376e2d5e1c9d5",fixture:"d30da5b1a5f87f549a6439d2b8b8dce0a2669b02"}
+                   git("rev-parse",base+":"+path)==digest and git("rev-parse","HEAD:"+path)==expected and
+                   git("hash-object","--no-filters",path)==expected)
+          pre={workflow:"b35b855e5a1c01a11af711f16ff144bda5384063",fixture:"7c2cd274ab64374f2c82a8e60e16f5ad9a74301a"}
           for path,digest in pre.items():
               need(git("rev-parse",base+":"+path)==digest and stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("hash-object","--no-filters",path)==git("rev-parse","HEAD:"+path))
-          need(git("rev-parse","HEAD:"+fixture)=="7c2cd274ab64374f2c82a8e60e16f5ad9a74301a")
+          need(git("rev-parse","HEAD:"+fixture)=="dfb825683a48063db354e6dae66079086da40437")
           need(not git("status","--porcelain"))
           tracked=git("ls-files").splitlines()
           need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or
                        p.startswith(("checkpoints/","data/raw/","data/processed/")) for p in tracked))
           need(not Path("checkpoints").exists() and not Path("data").exists())
-          print("SURFACE_BROWSER_SOURCE_PASS pins=9 delta=2")
+          print("SURFACE_BROWSER_SOURCE_PASS pins=9 delta=4")
           PY
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -86,7 +89,7 @@ jobs:
           mkdir -m 700 "$work"
           python -m venv "$work/venv"
           py="$work/venv/bin/python"
-          "$py" -m pip install --only-binary=:all: --disable-pip-version-check numpy==1.26.4 opencv-python-headless==4.10.0.84 gradio==6.34.0 playwright==1.66.1
+          "$py" -m pip install --only-binary=:all: --disable-pip-version-check numpy==1.26.4 opencv-python-headless==4.10.0.84 gradio==6.34.0 playwright==1.66.1 pytest==8.3.5
           "$py" -m pip install --only-binary=:all: --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
           "$py" -m pip check
           export PLAYWRIGHT_BROWSERS_PATH="$work/browser"
@@ -107,6 +110,38 @@ jobs:
           assert (Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"])/"chromium_headless_shell-1260").is_dir()
           print("SURFACE_BROWSER_TOOLCHAIN_PASS gradio=6.34.0 playwright=1.66.1 chromium=161.0.8219.4 revision=1260 cpu=2.7.1")
           PY
+      - name: Verify exact 21 model-free presentation cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-demo-browser"
+          py="$work/venv/bin/python"
+          test ! -e "$RUNNER_TEMP/demo-presentation.xml"
+          test ! -L "$RUNNER_TEMP/demo-presentation.xml"
+          timeout --signal=TERM --kill-after=10s 120s "$py" -B -m pytest -q -p no:cacheprovider tests/test_demo_presentation.py --junitxml="$RUNNER_TEMP/demo-presentation.xml"
+          "$py" -B -I - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path = Path(os.environ["RUNNER_TEMP"]) / "demo-presentation.xml"
+          assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 262144
+          root = ET.parse(path).getroot()
+          suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+          assert len(suites) == 1
+          suite, = suites
+          assert int(suite.attrib["tests"]) == 21
+          assert all(int(suite.attrib.get(key, -1)) == 0 for key in ("failures", "errors", "skipped"))
+          cases = suite.findall("testcase")
+          names = ["test_model_unavailable_has_no_prediction_or_inference","test_ready_empty_input_has_explicit_guidance_and_no_inference","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[not RGB]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image1]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image2]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image3]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image4]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image5]","test_invalid_snapshot_settings_refuse_inference[nan-15]","test_invalid_snapshot_settings_refuse_inference[inf-15]","test_invalid_snapshot_settings_refuse_inference[-0.1-15]","test_invalid_snapshot_settings_refuse_inference[1.1-15]","test_invalid_snapshot_settings_refuse_inference[0.5-1.25]","test_invalid_snapshot_settings_refuse_inference[0.5--1]","test_invalid_snapshot_settings_refuse_inference[0.5-inf]","test_model_result_is_neutral_and_bound_to_original_snapshot[False]","test_model_result_is_neutral_and_bound_to_original_snapshot[True]","test_failure_clears_previous_snapshot_and_hides_exception[no-result]","test_failure_clears_previous_snapshot_and_hides_exception[exception]","test_source_has_one_explicit_event_and_no_automatic_inference","test_source_overlay_no_longer_paints_quality_verdict_on_image"]
+          assert len(cases) == len(names) == len(set(names)) == 21
+          assert sorted(c.attrib.get("name") for c in cases) == sorted(names)
+          assert all(c.attrib.get("classname") == "tests.test_demo_presentation" and len(c) == 0 for c in cases)
+          for name in names: print("SURFACE_DEMO_PRESENTATION_CASE_PASS " + name)
+          print("SURFACE_DEMO_PRESENTATION_21_ACTUAL_PASS")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
       - name: One owned isolated four-case missing-checkpoint matrix
         shell: bash
         run: |
@@ -168,16 +203,19 @@ jobs:
           def possible(label,remove,opened):
               labels=["NAVIGATE","STATUS_INITIAL","ANALYZE_DISABLED_INITIAL","UPLOAD",
                   "INPUT_GLOBAL_TEXT_COUNT","INPUT_COMPONENT_LABEL_COUNT","INPUT_COMPONENT_LABEL_VISIBLE",
-                  "INPUT_EXAMPLES_HEADER_COUNT","INPUT_EXAMPLES_HEADER_VISIBLE","INPUT_LABEL_PARTITION_PASS"]+block
+                  "INPUT_EXAMPLES_HEADER_COUNT","INPUT_LABEL_PARTITION_PASS","EXAMPLES"]
+              labels+=["EXAMPLE_BUTTON_COUNT","EXAMPLE_BUTTON_VISIBLE","EXAMPLE_BUTTON_ENABLED","EXAMPLE_BUTTON_BOUNDS"]*3
+              labels+=["EXAMPLE_RESET_NOTICE","EXAMPLE_SELECT"]+block+image+block
               if remove: labels+=maybe_remove
               labels+=["UPLOAD_BUTTON_COUNT","UPLOAD_BUTTON_ENABLED","UPLOAD_CHOOSER","UPLOAD_FILES"]+image
               labels+=["STATUS_AFTER_UPLOAD","ANALYZE_DISABLED_AFTER_UPLOAD","EMPTY_RESULT"]
               labels+=block+["EMPTY_SUBMITTED_IMAGE"]+block+["EMPTY_OVERLAY_IMAGE"]
-              labels+=["EMPTY_METRIC_HEADING","EMPTY_METRIC_PLACEHOLDER"]*3+["EMPTY_SUBMISSION_TEXT"]
+              labels+=["EMPTY_METRIC_HEADING","EMPTY_METRIC_PLACEHOLDER","METRIC_HEADING_BOUNDS"]*3+["EMPTY_SUBMISSION_TEXT"]
               labels+=["MASK","MASK_ACCORDION_COUNT","MASK_OPEN_STATE"]
               if opened: labels+=maybe_open
               labels+=block+["MASK_IMAGE_EMPTY","LAYOUT","LAYOUT_VIEWPORT","LAYOUT_SCHEME","LAYOUT_OVERFLOW"]
               labels+=block*3+["LAYOUT_ITEM_VISIBLE","LAYOUT_ITEM_BOUNDS"]*5+["LAYOUT_BUTTON_HEIGHT"]
+              labels+=(block+["EMPTY_OUTPUT_HEIGHT"])*3
               labels+=["TITLE_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED",
                   "STATUS_CONTRAST","CONTRAST_ITEM_VISIBLE","CONTRAST_COMPUTED"]
               return ["STAGE_MISSING_"+label]+[x if x=="INPUT_LABEL_PARTITION_PASS" else "STAGE_DIAG_"+x for x in labels]+["CONTRAST_MISSING_"+label,"STAGE_DIAG_COUNTS","STAGE_DIAG_CAPTURE","STAGE_DIAG_POST_CAPTURE_COUNTS","STAGE_DIAG_CONTEXT_CLOSED_COUNTS","MISSING_MATRIX_CASE_PASS_"+label]
@@ -241,8 +279,8 @@ jobs:
                   assert all(4.5<=float(x)<=21 for x in match.groups()[1:])
                   contrasts.append({"case":match[1],"title":float(match[2]),"status":float(match[3])})
           assert [r["case"] for r in contrasts]==list(labels)
-          receipt={"head":os.environ["GITHUB_SHA"],"base":"5f3b79631ed69c41de568e1edf479a460609d521",
-                   "scope":"Actual local Gradio browser renders of real missing checkpoint with synthetic uploaded image; no analysis, model, user data, or release.",
+          receipt={"head":os.environ["GITHUB_SHA"],"base":"2198a7f9fa1f1bc022b8266bd82eafc2a4610cc1",
+                   "scope":"Actual local Gradio browser responsive gallery and metric renders of real missing checkpoint with synthetic example selection and uploaded image; no analysis, model, user data, or release.",
                    "gradio":"6.34.0","playwright":"1.66.1","chromium":"161.0.8219.4","revision":"1260",
                    "sampled_contrast":contrasts,"screenshots":[]}
           for name,minimum in expected.items():
@@ -274,7 +312,7 @@ jobs:
       - name: Retain only four qualified missing-checkpoint synthetic browser screenshots
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: surface-demo-browser-missing-matrix-5f3b7963-v1
+          name: surface-demo-responsive-layout-2198a7f9-v1
           path: |
             ${{ runner.temp }}/surface-demo-browser/screens/missing-desktop-light.png
             ${{ runner.temp }}/surface-demo-browser/screens/missing-desktop-dark.png

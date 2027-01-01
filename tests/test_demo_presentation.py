@@ -112,9 +112,9 @@ def test_model_result_is_neutral_and_bound_to_original_snapshot(retained):
     assert bool(np.any(result[2])) == retained
     assert result[3] == ("### Predicted regions retained" if retained else "### No regions retained at these settings")
     assert "PASS" not in result[3] and "FAIL" not in result[3]
-    assert result[4].startswith("### Retained regions")
-    assert result[5].startswith("### Predicted pixel coverage")
-    assert result[6].startswith("### Processing time")
+    assert result[4].startswith("#### Regions")
+    assert result[5].startswith("#### Mask coverage")
+    assert result[6].startswith("#### Run time")
     assert "12 × 8 px" in result[7] and "0.45" in result[7] and "20 px²" in result[7]
 
 
@@ -158,6 +158,19 @@ def test_source_has_one_explicit_event_and_no_automatic_inference():
     assert len(examples) == 1
     args = {item.arg: item.value for item in examples[0].keywords}
     assert "fn" not in args and args["cache_examples"].value is False
+    assert args["run_on_click"].value is False
+    assert ast.literal_eval(args["visible_columns"]) == [0]
+    assert ast.literal_eval(args["example_labels"]) == [
+        "Scratch texture", "Pitted texture", "Plain texture"
+    ]
+    assert [item.id for item in args["inputs"].elts] == [
+        "input_image", "threshold_slider", "min_area_slider"
+    ]
+    # The hidden settings columns still carry explicit reset values.
+    example_row = args["examples"].elt
+    assert isinstance(example_row, ast.List)
+    assert isinstance(example_row.elts[0], ast.Name) and example_row.elts[0].id == "p"
+    assert [ast.literal_eval(item) for item in example_row.elts[1:]] == [0.50, 15]
 
 
 def test_source_overlay_no_longer_paints_quality_verdict_on_image():

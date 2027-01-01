@@ -92,7 +92,7 @@ def fixture_image(path, width, height, rgb):
 
 def component_label(page, label):
     # Gradio 6.34.0 BlockLabel.svelte: a real label with this exact test id.
-    # Examples uses the same input text in a separate table columnheader.
+    # Named example buttons use a gallery, not a duplicate input columnheader.
     return page.locator('label[data-testid="block-label"]').and_(page.get_by_text(label, exact=True))
 
 
@@ -100,13 +100,11 @@ def prove_input_label_partition(page):
     all_text = page.get_by_text(INPUT_LABEL, exact=True)
     item = component_label(page, INPUT_LABEL)
     header = page.locator('th[role="columnheader"]').and_(page.get_by_role("columnheader", name=INPUT_LABEL, exact=True)).and_(all_text)
-    diag_expect("INPUT_GLOBAL_TEXT_COUNT", all_text).to_have_count(2)
+    diag_expect("INPUT_GLOBAL_TEXT_COUNT", all_text).to_have_count(1)
     diag_expect("INPUT_COMPONENT_LABEL_COUNT", item).to_have_count(1)
     diag_expect("INPUT_COMPONENT_LABEL_VISIBLE", item).to_be_visible()
-    diag_expect("INPUT_EXAMPLES_HEADER_COUNT", header).to_have_count(1)
-    diag_expect("INPUT_EXAMPLES_HEADER_VISIBLE", header).to_be_visible()
-    # Distinct HTML element types and exact total 2 establish the partition;
-    # no generic title or example row can become the upload owner.
+    diag_expect("INPUT_EXAMPLES_HEADER_COUNT", header).to_have_count(0)
+    # Exact sole component label, no duplicate example table header.
     marker("INPUT_LABEL_PARTITION_PASS")
 
 
@@ -148,6 +146,37 @@ def image_shape_and_color(block, width, height, color=None, sample=None):
     # center RGB identity, while the callback proves exact input bytes.
     if color is not None:
         need(all(abs(result[2 + i] - color[i]) <= 15 for i in range(3)) and result[5] == 255)
+
+
+def select_example(page, viewport_width):
+    # Actual pinned Dataset.svelte presents native gallery buttons for the
+    # example_labels; no table columns or off-screen horizontal header.
+    buttons = []
+    for name in ("Scratch texture", "Pitted texture", "Plain texture"):
+        button = page.get_by_role("button", name=name, exact=True)
+        diag_expect("EXAMPLE_BUTTON_COUNT", button).to_have_count(1)
+        diag_expect("EXAMPLE_BUTTON_VISIBLE", button).to_be_visible()
+        diag_expect("EXAMPLE_BUTTON_ENABLED", button).to_be_enabled()
+        stage("DIAG_EXAMPLE_BUTTON_BOUNDS")
+        box = button.bounding_box()
+        need(box is not None and box["width"] > 0 and box["height"] > 0 and
+             box["x"] >= -1 and box["x"] + box["width"] <= viewport_width + 1)
+        need(button.evaluate("""el => {
+            const b = el.getBoundingClientRect();
+            const r = document.createRange(); r.selectNodeContents(el);
+            const rects = [...r.getClientRects()];
+            return el.scrollWidth <= el.clientWidth + 1 && rects.length > 0 &&
+                rects.every(x => x.left >= b.left - 1 && x.right <= b.right + 1 &&
+                    x.top >= b.top - 1 && x.bottom <= b.bottom + 1);
+        }"""))
+        buttons.append(button)
+    diag_expect("EXAMPLE_RESET_NOTICE", page.get_by_text(
+        "Selecting a texture loads the image and resets the settings to "
+        "0.50 cutoff and 15 px². It does not analyze the image.", exact=True
+    )).to_be_visible()
+    stage("DIAG_EXAMPLE_SELECT")
+    buttons[0].click()
+    image_shape_and_color(component_block(page, INPUT_LABEL), 256, 256)
 
 
 def upload(page, path, width, height, color):
@@ -233,6 +262,13 @@ def layout(page, width, height, dark):
         need(box is not None and box["x"] >= -1 and box["x"] + box["width"] <= width + 1)
     stage("DIAG_LAYOUT_BUTTON_HEIGHT")
     need(page.get_by_role("button", name="Analyze image", exact=True).bounding_box()["height"] >= 40)
+    for label in (SUBMITTED_LABEL, OVERLAY_LABEL, MASK_LABEL):
+        item = component_block(page, label)
+        stage("DIAG_EMPTY_OUTPUT_HEIGHT")
+        box = item.bounding_box()
+        # Allow framework label/padding overhead, but not the old 280px
+        # image placeholder, while retaining the visible empty panel.
+        need(box is not None and 0 < box["height"] <= 240)
 
 
 def contrast(locator):
@@ -276,10 +312,20 @@ def empty_result(page):
     diag_expect("EMPTY_SUBMITTED_IMAGE", component_block(page, SUBMITTED_LABEL).locator("img")).to_have_count(0)
     diag_expect("EMPTY_OVERLAY_IMAGE", component_block(page, OVERLAY_LABEL).locator("img")).to_have_count(0)
     # Metric headings remain defined; each must have its own placeholder.
-    for name in ("Retained regions", "Predicted pixel coverage", "Processing time"):
-        header = page.get_by_role("heading", name=name, exact=True)
+    for name in ("Regions", "Mask coverage", "Run time"):
+        header = page.get_by_role("heading", name=name, level=4, exact=True)
         diag_expect("EMPTY_METRIC_HEADING", header).to_be_visible()
         diag_expect("EMPTY_METRIC_PLACEHOLDER", header.locator("xpath=..").get_by_text("—", exact=True)).to_have_count(1)
+        stage("DIAG_METRIC_HEADING_BOUNDS")
+        need(header.evaluate("""el => {
+            const b = el.getBoundingClientRect();
+            const r = document.createRange(); r.selectNodeContents(el);
+            const rects = [...r.getClientRects()];
+            return b.width > 0 && b.left >= -1 && b.right <= innerWidth + 1 &&
+                el.scrollWidth <= el.clientWidth + 1 && rects.length > 0 &&
+                rects.every(x => x.left >= b.left - 1 && x.right <= b.right + 1 &&
+                    x.top >= b.top - 1 && x.bottom <= b.bottom + 1);
+        }"""))
     diag_expect("EMPTY_SUBMISSION_TEXT", page.get_by_text("No analyzed submission.", exact=True)).to_be_visible()
 
 
@@ -369,6 +415,9 @@ def main(args):
                         diag_expect("ANALYZE_DISABLED_INITIAL", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
                         stage("DIAG_UPLOAD")
                         prove_input_label_partition(page)
+                        stage("DIAG_EXAMPLES")
+                        select_example(page, width)
+                        counts_ok(counts, 0)
                         upload(page, first, 96, 64, first_color)
                         diag_expect("STATUS_AFTER_UPLOAD", status).to_be_visible()
                         diag_expect("ANALYZE_DISABLED_AFTER_UPLOAD", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()

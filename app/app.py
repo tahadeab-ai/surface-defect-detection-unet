@@ -204,8 +204,8 @@ def _empty_snapshot(status: str) -> Tuple[Any, ...]:
     """Every unavailable presentation has no old image, metric, or result."""
     return (
         None, None, None, status,
-        "### Retained regions\n—", "### Predicted pixel coverage\n—",
-        "### Processing time\n—", "No analyzed submission.",
+        "#### Regions\n—", "#### Mask coverage\n—",
+        "#### Run time\n—", "No analyzed submission.",
     )
 
 
@@ -254,8 +254,8 @@ def inspect_snapshot(image: Optional[np.ndarray], threshold: float, min_area: in
         )
         return (
             submitted, overlay, mask, status,
-            f"### Retained regions\n{count.removesuffix(' blobs')}", f"### Predicted pixel coverage\n{coverage}",
-            f"### Processing time\n{latency}", details,
+            f"#### Regions\n{count.removesuffix(' blobs')}", f"#### Mask coverage\n{coverage}",
+            f"#### Run time\n{latency}", details,
         )
     except Exception:
         # Never preserve an older result beside a failed or invalid submission.
@@ -312,6 +312,13 @@ with gr.Blocks(title="Surface Inspection | U-Net Research Demo", analytics_enabl
                 inputs=[input_image, threshold_slider, min_area_slider],
                 label="Synthetic example textures — not benchmark or verified labels",
                 cache_examples=False,
+                run_on_click=False,
+                visible_columns=[0],
+                example_labels=["Scratch texture", "Pitted texture", "Plain texture"],
+            )
+            gr.Markdown(
+                "Selecting a texture loads the image and resets the settings to "
+                "0.50 cutoff and 15 px². It does not analyze the image."
             )
 
         with gr.Column(scale=7, min_width=280):
@@ -325,18 +332,22 @@ with gr.Blocks(title="Surface Inspection | U-Net Research Demo", analytics_enabl
             )
             snapshot_details = gr.Markdown("No analyzed submission.")
             with gr.Row():
-                out_defect_count = gr.Markdown("### Retained regions\n—")
-                out_defect_coverage = gr.Markdown("### Predicted pixel coverage\n—")
-                out_latency = gr.Markdown("### Processing time\n—")
+                out_defect_count = gr.Markdown("#### Regions\n—", scale=1, min_width=104)
+                out_defect_coverage = gr.Markdown("#### Mask coverage\n—", scale=1, min_width=104)
+                out_latency = gr.Markdown("#### Run time\n—", scale=1, min_width=104)
+            # Missing engines cannot populate results until a restart. Keep all
+            # output labels and placeholders visible, but make empty panels compact.
+            result_height = 160 if segmenter is None else 280
             with gr.Row():
-                submitted_image = gr.Image(type="numpy", label="Analyzed source image", interactive=False, height=280)
-                annotated_overlay = gr.Image(type="numpy", label="Predicted region overlay", interactive=False, height=280)
+                submitted_image = gr.Image(type="numpy", label="Analyzed source image", interactive=False, height=result_height)
+                annotated_overlay = gr.Image(type="numpy", label="Predicted region overlay", interactive=False, height=result_height)
             with gr.Accordion("Binary prediction mask", open=False):
                 binary_mask_output = gr.Image(
                     type="numpy", label="Binary mask (0 = background, 255 = retained region)",
-                    image_mode="L", interactive=False, height=280,
+                    image_mode="L", interactive=False, height=result_height,
                 )
             gr.Markdown(
+                "Regions are retained predictions; run time is processing time. "
                 "Pixel coverage describes the retained image mask, not calibrated physical defect area. "
                 "No retained regions does not establish that a surface is defect-free."
             )
