@@ -7,6 +7,7 @@ highlighting, and automated QA Pass/Fail reporting.
 from __future__ import annotations
 
 import logging
+import math
 import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -26,18 +27,33 @@ from src.inference import DefectSegmenter
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-# Initialize Global Segmenter
+# A missing or rejected checkpoint is an unavailable inspection engine,
+# not a random model. Do not expose exception details or file paths in UI.
 CHECKPOINT_PATH = os.path.join(ROOT_DIR, "checkpoints", "best_unet_resnet34.pth")
-segmenter = DefectSegmenter(
-    checkpoint_path=CHECKPOINT_PATH if os.path.exists(CHECKPOINT_PATH) else None,
-    encoder_name="resnet34",
-    threshold=0.50,
-    min_contour_area=15,
-)
+MODEL_UNAVAILABLE_STATUS = "## ⚠️ **MODEL UNAVAILABLE — no inspection performed**"
+INSPECTION_UNAVAILABLE_STATUS = "## ⚠️ **INSPECTION UNAVAILABLE — no result**"
+
+
+def initialize_segmenter(checkpoint_path: str) -> Optional[DefectSegmenter]:
+    try:
+        return DefectSegmenter(
+            checkpoint_path=checkpoint_path,
+            encoder_name="resnet34",
+            threshold=0.50,
+            min_contour_area=15,
+        )
+    except Exception:
+        # Fail closed for absent, unreadable, corrupt, incompatible, or
+        # otherwise unusable checkpoints. Never substitute a different model.
+        logger.warning("Defect inspection model unavailable. Verify the local checkpoint and restart.")
+        return None
+
+
+segmenter = initialize_segmenter(CHECKPOINT_PATH)
 
 
 def create_sample_surface_images() -> List[str]:
-    """Generate sample industrial surface images if none exist for demonstration."""
+    """Generate synthetic demo textures (not benchmark samples)."""
     sample_dir = os.path.join(ROOT_DIR, "assets", "demo_samples")
     os.makedirs(sample_dir, exist_ok=True)
     sample_paths = []
@@ -105,37 +121,84 @@ def inspect_surface(
     Returns:
         Tuple of (overlay_image, binary_mask, status_badge, defect_count_str, coverage_str, latency_str).
     """
+    if segmenter is None:
+        return None, None, MODEL_UNAVAILABLE_STATUS, "—", "—", "—"
+
     if image is None:
-        return None, None, "⚪ NO INPUT", "0", "0.00%", "0.0 ms"
+        return None, None, "⚪ NO INPUT", "—", "—", "—"
 
-    validation_error = validate_image_input(image)
-    if validation_error is not None:
-        return None, None, f"## ⚠️ **INVALID INPUT — {validation_error}**", "0", "0.00%", "0.0 ms"
+    try:
+        if (
+            not isinstance(image, np.ndarray)
+            or image.ndim != 3
+            or image.shape[2] != 3
+            or image.shape[0] == 0
+            or image.shape[1] == 0
+            or image.dtype != np.uint8
+        ):
+            raise ValueError("Invalid inspection image.")
+        validation_error = validate_image_input(image)
+        if validation_error is not None:
+            return None, None, f"## ⚠️ **INVALID INPUT — {validation_error}**", "—", "—", "—"
 
-    segmenter.min_contour_area = int(min_area)
-    res = segmenter.predict_image(image, threshold=threshold)
+        confidence = float(threshold)
+        area = float(min_area)
+        max_coverage = float(max_coverage_pass)
+        if (
+            not math.isfinite(confidence) or not 0.0 <= confidence <= 1.0
+            or not math.isfinite(area) or not area.is_integer() or area < 0
+            or not math.isfinite(max_coverage) or not 0.0 <= max_coverage <= 100.0
+        ):
+            raise ValueError("Invalid inspection settings.")
+        segmenter.min_contour_area = int(area)
+        res = segmenter.predict_image(image, threshold=confidence)
 
-    # Evaluate QA compliance against user-specified threshold
-    defect_area_pct = res["defect_area_pct"]
-    defect_count = res["defect_count"]
+        overlay = res["overlay"]
+        mask = res["binary_mask"]
+        defect_area_pct = float(res["defect_area_pct"])
+        defect_count = res["defect_count"]
+        latency = float(res["latency_ms"])
+        if (
+            not isinstance(overlay, np.ndarray)
+            or overlay.shape != image.shape
+            or overlay.dtype != np.uint8
+            or not isinstance(mask, np.ndarray)
+            or mask.shape != image.shape[:2]
+            or mask.dtype != np.uint8
+            or not bool(np.all((mask == 0) | (mask == 255)))
+            or type(defect_count) is not int
+            or defect_count < 0
+            or not math.isfinite(defect_area_pct)
+            or not 0.0 <= defect_area_pct <= 100.0
+            or not math.isfinite(latency)
+            or latency < 0.0
+        ):
+            raise ValueError("Invalid inspection result.")
+        defect_pixels = int(np.count_nonzero(mask))
+        measured_coverage = defect_pixels / mask.size * 100.0
+        if (
+            not math.isclose(defect_area_pct, measured_coverage, rel_tol=0.0, abs_tol=1e-6)
+            or (defect_count == 0) != (defect_pixels == 0)
+            or defect_count > defect_pixels
+        ):
+            raise ValueError("Inspection result counters do not match the mask.")
 
-    if defect_area_pct > max_coverage_pass or defect_count > 0:
-        status_md = "## 🔴 **FAIL — DEFECT DETECTED**"
-    else:
-        status_md = "## 🟢 **PASS — SURFACE NOMINAL**"
+        # Preserve the existing prototype QA rule. Per-request contour
+        # ownership and coverage-policy consistency are separate work.
+        if defect_area_pct > max_coverage or defect_count > 0:
+            status_md = "## 🔴 **FAIL — DEFECT DETECTED**"
+        else:
+            status_md = "## 🟢 **PASS — SURFACE NOMINAL**"
 
-    count_str = f"**{defect_count}** blobs"
-    coverage_str = f"**{defect_area_pct:.3f}%**"
-    latency_str = f"**{res['latency_ms']:.1f} ms**"
-
-    return (
-        res["overlay"],
-        res["binary_mask"],
-        status_md,
-        count_str,
-        coverage_str,
-        latency_str,
-    )
+        count_str = f"**{defect_count}** blobs"
+        coverage_str = f"**{defect_area_pct:.3f}%**"
+        latency_str = f"**{latency:.1f} ms**"
+        return overlay, mask, status_md, count_str, coverage_str, latency_str
+    except Exception:
+        # Any invalid setting, malformed output, or inference error clears
+        # the previously displayed prediction instead of producing a verdict.
+        logger.warning("Defect inspection failed; no result is available.")
+        return None, None, INSPECTION_UNAVAILABLE_STATUS, "—", "—", "—"
 
 
 # -------------------------------------------------------------------------
@@ -153,8 +216,8 @@ with gr.Blocks(theme=custom_theme, title="Industrial Surface Defect Inspection A
     gr.Markdown(
         """
         # 🏭 Automated Industrial Surface Defect Semantic Segmentation
-        ### *High-Precision Pixel-Level Quality Assurance for Metal & Steel Surfaces*
-        **Architecture:** PyTorch U-Net (ResNet-34 Encoder) | **Loss:** Combo (BCE + Dice) | **Acceleration:** Mixed Precision
+        ### *Prototype Pixel-Mask Inspection for Metal & Steel Surfaces*
+        **Architecture:** PyTorch U-Net (ResNet-34 Encoder) | **Training Loss:** Combo (BCE + Dice) | **Inspection:** Prototype rules, not certified QA
         """
     )
 
@@ -192,21 +255,35 @@ with gr.Blocks(theme=custom_theme, title="Industrial Surface Defect Inspection A
                     info="Maximum allowable surface defect percentage for QA pass",
                 )
 
-            inspect_btn = gr.Button("🔍 Run Defect Inspection", variant="primary", size="lg")
+            inspect_btn = gr.Button(
+                "🔍 Run Defect Inspection", variant="primary", size="lg",
+                interactive=segmenter is not None,
+            )
 
             gr.Examples(
                 examples=[[p, 0.50, 15, 0.50] for p in demo_samples],
                 inputs=[input_image, threshold_slider, min_area_slider, max_coverage_slider],
-                label="Sample Benchmark Images",
+                label="Synthetic Demo Images (Not Benchmark Data)",
             )
 
         with gr.Column(scale=7):
-            status_box = gr.Markdown("## ⚪ **STATUS: Awaiting Inspection**")
+            status_box = gr.Markdown(
+                "## ⚪ **STATUS: Awaiting Inspection**"
+                if segmenter is not None
+                else MODEL_UNAVAILABLE_STATUS
+            )
 
             with gr.Row():
-                out_defect_count = gr.Markdown(value="**0** blobs", label="Defect Count")
-                out_defect_coverage = gr.Markdown(value="**0.00%**", label="Defect Coverage")
-                out_latency = gr.Markdown(value="**0.0 ms**", label="Inference Latency")
+                out_defect_count = gr.Markdown(value="—", label="Defect Count")
+                out_defect_coverage = gr.Markdown(value="—", label="Defect Coverage")
+                out_latency = gr.Markdown(value="—", label="Inference Latency")
+
+            if segmenter is None:
+                gr.Markdown(
+                    "No usable local checkpoint is available. Place a trusted, compatible "
+                    "checkpoint in the documented checkpoints directory and restart the app. "
+                    "No masks, counts, or quality verdicts are produced while the model is unavailable."
+                )
 
             with gr.Tabs():
                 with gr.TabItem("🎨 Defect Overlay & Contours"):
