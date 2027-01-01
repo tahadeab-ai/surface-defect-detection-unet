@@ -375,7 +375,24 @@ def run_synthetic_smoke() -> None:
     with TemporaryDirectory(prefix="unet-smoke-") as work_dir:
         root = Path(work_dir)
         raw_dir = root / "raw"
-        raw_dir.mkdir()
+        # Explicit synthetic smoke only: the temporary directory is never
+        # reused as real training input or written into a checkpoint directory.
+        import cv2
+
+        (raw_dir / "images").mkdir(parents=True)
+        (raw_dir / "masks").mkdir()
+        rng = np.random.RandomState(42)
+        for i in range(16):
+            image = rng.randint(100, 180, size=(64, 96, 3)).astype(np.uint8)
+            mask = np.zeros((64, 96), dtype=np.uint8)
+            x, y = 8 + i % 8, 12 + i % 4
+            mask[y:y + 24, x:x + 32] = 255
+            image[mask != 0] = 40
+            name = f"smoke_{i:04d}.png"
+            if not cv2.imwrite(str(raw_dir / "images" / name), image):
+                raise RuntimeError("Unable to write synthetic smoke image.")
+            if not cv2.imwrite(str(raw_dir / "masks" / name), mask):
+                raise RuntimeError("Unable to write synthetic smoke mask.")
         splits = prepare_dataset_splits(str(raw_dir), str(root / "processed"), seed=42)
         images, masks = splits["val"]
         dataset = SurfaceDefectDataset(

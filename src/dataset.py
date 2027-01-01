@@ -7,9 +7,8 @@ for RLE/XML bounding boxes, and dataset splitting.
 
 from __future__ import annotations
 
-import glob
 import logging
-import os
+import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -41,59 +40,139 @@ def rasterize_rle_mask(rle_string: str, height: int, width: int) -> np.ndarray:
     Returns:
         np.ndarray: Binary mask array of shape (height, width), uint8 (0 or 1).
     """
-    mask = np.zeros(height * width, dtype=np.uint8)
-    if not rle_string or not isinstance(rle_string, str) or rle_string.strip() == "":
-        return mask.reshape((height, width), order="F")
-
-    s = rle_string.strip().split()
-    starts, lengths = [np.asarray(x, dtype=int) for x in (s[0:][::2], s[1:][::2])]
-    starts -= 1
-    ends = starts + lengths
-    for lo, hi in zip(starts, ends):
-        mask[lo:hi] = 1
-
+    if height <= 0 or width <= 0 or not isinstance(rle_string, str):
+        raise ValueError("RLE requires positive dimensions and an explicit string.")
+    size = height * width
+    mask = np.zeros(size, dtype=np.uint8)
+    fields = rle_string.split()
+    if len(fields) % 2:
+        raise ValueError("RLE requires complete start/length pairs.")
+    previous_end = 0
+    for i in range(0, len(fields), 2):
+        try:
+            start, length = int(fields[i]), int(fields[i + 1])
+        except ValueError as exc:
+            raise ValueError("RLE coordinates must be integers.") from exc
+        end = start - 1 + length
+        if start < 1 or length < 1 or start - 1 < previous_end or end > size:
+            raise ValueError("RLE run is invalid, overlapping, or out of bounds.")
+        mask[start - 1:end] = 1
+        previous_end = end
     return mask.reshape((height, width), order="F")
 
 
 def rasterize_bbox_xml(xml_path: str, height: int, width: int) -> np.ndarray:
-    """Rasterize Pascal VOC bounding box XML annotations into a binary 2D mask.
+    """Rasterize explicit weak Pascal VOC boxes (one-based inclusive coordinates).
 
-    Used as an automated fallback when pixel masks are not directly available.
-
-    Args:
-        xml_path: Filepath to Pascal VOC XML annotation file.
-        height: Target image height in pixels.
-        width: Target image width in pixels.
-
-    Returns:
-        np.ndarray: Binary mask array of shape (height, width), uint8 (0 or 1).
+    This utility is not pixel ground truth and is never an automatic training fallback.
+    An explicit valid annotation with no objects represents an empty box mask.
     """
-    mask = np.zeros((height, width), dtype=np.uint8)
-    if not os.path.exists(xml_path):
-        return mask
+    if height <= 0 or width <= 0:
+        raise ValueError("Annotation dimensions must be positive.")
+    root = ET.parse(xml_path).getroot()
+    if root.tag != "annotation":
+        raise ValueError("Malformed VOC annotation.")
 
+    def children(node, required, optional=(), repeated=()):
+        # Container grammar is explicit; ignored metadata cannot conceal
+        # nested objects, bounding boxes, coordinates, or duplicate fields.
+        if node.attrib or (node.text or "").strip():
+            raise ValueError("Unsupported VOC container structure.")
+        allowed = set(required) | set(optional) | set(repeated)
+        groups = {tag: [] for tag in allowed}
+        for child in node:
+            if child.tag not in allowed or (child.tail or "").strip():
+                raise ValueError("Unsupported or misplaced VOC annotation element.")
+            groups[child.tag].append(child)
+        if any(len(groups[tag]) != 1 for tag in required) or any(len(groups[tag]) > 1 for tag in optional):
+            raise ValueError("Missing or duplicate VOC annotation field.")
+        return groups
+
+    def leaf(node):
+        if node.attrib or len(node):
+            raise ValueError("Unsupported nested VOC annotation field.")
+        return node.text or ""
+
+    def metadata(groups, tags):
+        for tag in tags:
+            for node in groups[tag]:
+                leaf(node)
+
+    root_metadata = ("folder", "filename", "path", "segmented")
+    fields = children(root, ("size",), root_metadata + ("source", "owner"), ("object",))
+    metadata(fields, root_metadata)
+    for tag, allowed in (
+        ("source", ("database", "annotation", "image", "flickrid")),
+        ("owner", ("flickrid", "name")),
+    ):
+        for node in fields[tag]:
+            metadata(children(node, (), allowed), allowed)
+
+    dimensions = children(fields["size"][0], ("width", "height"), ("depth",))
+    metadata(dimensions, ("depth",))
     try:
-        tree = ET.parse(xml_path)
-        root = tree.getroot()
-        for obj in root.findall("object"):
-            bndbox = obj.find("bndbox")
-            if bndbox is not None:
-                xmin = int(float(bndbox.find("xmin").text))  # type: ignore
-                ymin = int(float(bndbox.find("ymin").text))  # type: ignore
-                xmax = int(float(bndbox.find("xmax").text))  # type: ignore
-                ymax = int(float(bndbox.find("ymax").text))  # type: ignore
-
-                # Clamp to image boundaries
-                xmin = max(0, min(xmin, width - 1))
-                xmax = max(0, min(xmax, width - 1))
-                ymin = max(0, min(ymin, height - 1))
-                ymax = max(0, min(ymax, height - 1))
-
-                mask[ymin:ymax + 1, xmin:xmax + 1] = 1
-    except Exception as e:
-        logger.warning("Failed to parse bounding box XML %s: %s", xml_path, e)
-
+        if int(leaf(dimensions["width"][0])) != width or int(leaf(dimensions["height"][0])) != height:
+            raise ValueError("VOC annotation dimensions do not match the image.")
+    except ValueError as exc:
+        raise ValueError("Invalid or mismatched VOC annotation dimensions.") from exc
+    mask = np.zeros((height, width), dtype=np.uint8)
+    object_metadata = ("name", "pose", "truncated", "difficult", "occluded")
+    coordinates = ("xmin", "ymin", "xmax", "ymax")
+    for obj in fields["object"]:
+        obj_fields = children(obj, ("bndbox",), object_metadata)
+        metadata(obj_fields, object_metadata)
+        box_fields = children(obj_fields["bndbox"][0], coordinates)
+        try:
+            xmin, ymin, xmax, ymax = (int(leaf(box_fields[key][0])) for key in coordinates)
+        except ValueError as exc:
+            raise ValueError("VOC bounding box coordinates must be integers.") from exc
+        if not (1 <= xmin <= xmax <= width and 1 <= ymin <= ymax <= height):
+            raise ValueError("VOC bounding box is invalid or out of bounds.")
+        mask[ymin - 1:ymax, xmin - 1:xmax] = 1
     return mask
+
+
+_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
+_MASK_EXTENSIONS = {".png", ".bmp"}
+
+
+def _read_rgb(path: str) -> np.ndarray:
+    image = cv2.imread(path, cv2.IMREAD_COLOR | cv2.IMREAD_IGNORE_ORIENTATION)
+    if image is None or image.ndim != 3 or image.shape[2] != 3 or not image.size:
+        raise ValueError(f"Unreadable surface image: {path}")
+    return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+
+
+def _read_pixel_mask(path: str, height: int, width: int) -> np.ndarray:
+    if Path(path).suffix.lower() not in _MASK_EXTENSIONS:
+        raise ValueError("Training requires a lossless pixel mask, not weak bounding-box labels.")
+    suffix = Path(path).suffix.lower()
+    with open(path, "rb") as source:
+        header = source.read(8)
+    if (suffix == ".png" and header != b"\x89PNG\r\n\x1a\n") or (suffix == ".bmp" and header[:2] != b"BM"):
+        raise ValueError(f"Mask file signature does not match its lossless format: {path}")
+    raw = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    if raw is None or raw.dtype != np.uint8 or raw.ndim != 2 or raw.shape != (height, width):
+        raise ValueError(f"Unreadable or incompatible single-channel uint8 mask: {path}")
+    values = set(np.unique(raw).tolist())
+    if not (values <= {0, 1} or values <= {0, 255}):
+        raise ValueError(f"Mask must use exactly one binary encoding (0/1 or 0/255): {path}")
+    return (raw != 0).astype(np.uint8)
+
+
+def _pair_identity(image: Path, mask: Path) -> bool:
+    # Legacy flat convention: matching suffix in the same directory.
+    if image.parent == mask.parent:
+        return mask.stem == image.stem + "_mask"
+    # Canonical convention: mirrored relative parent and stem under sibling
+    # images/ and masks/ directories. This distinguishes repeated class stems.
+    for image_root in image.parents:
+        if image_root.name != "images":
+            continue
+        mask_root = image_root.with_name("masks")
+        if mask_root in mask.parents:
+            return image.relative_to(image_root).with_suffix("") == mask.relative_to(mask_root).with_suffix("")
+    return False
 
 
 def get_training_transforms(image_size: Tuple[int, int] = (256, 256)) -> Any:
@@ -176,20 +255,29 @@ class SurfaceDefectDataset(Dataset):
 
         Args:
             image_paths: List of absolute or relative filepaths to industrial surface images.
-            mask_paths: Optional paired list of ground-truth mask paths or XML paths.
+            mask_paths: Explicit positional list of paired lossless pixel masks for labelled data.
             transform: Albumentations Compose pipeline.
-            is_test: If True, operates in test mode without requiring ground-truth masks.
+            is_test: Explicit unlabelled inference mode; returns no mask, never evaluation data.
         """
-        self.image_paths = sorted(image_paths)
-        self.mask_paths = sorted(mask_paths) if mask_paths is not None else None
+        # Preserve the explicit pair order; independent sorting can corrupt labels.
+        self.image_paths = [str(Path(path).resolve(strict=True)) for path in image_paths]
+        self.mask_paths = [str(Path(path).resolve(strict=True)) for path in mask_paths] if mask_paths is not None else None
         self.transform = transform
         self.is_test = is_test
 
-        if not self.is_test and self.mask_paths is not None:
-            if len(self.image_paths) != len(self.mask_paths):
-                raise ValueError(
-                    f"Mismatch: found {len(self.image_paths)} images but {len(self.mask_paths)} masks."
-                )
+        if not self.image_paths or len(set(self.image_paths)) != len(self.image_paths):
+            raise ValueError("Dataset requires nonempty, unique image paths.")
+        if self.is_test:
+            if self.mask_paths is not None:
+                raise ValueError("Unlabelled inference mode does not accept ground-truth masks.")
+        elif self.mask_paths is None or len(self.image_paths) != len(self.mask_paths):
+            raise ValueError("Every labelled image requires one explicit paired pixel mask.")
+        else:
+            if len(set(self.mask_paths)) != len(self.mask_paths) or set(self.image_paths) & set(self.mask_paths):
+                raise ValueError("Image and mask paths must be unique and disjoint.")
+            for image_path, mask_path in zip(self.image_paths, self.mask_paths):
+                if not _pair_identity(Path(image_path), Path(mask_path)):
+                    raise ValueError("Image and mask paths do not match the supported pair layout.")
 
     def __len__(self) -> int:
         return len(self.image_paths)
@@ -197,47 +285,35 @@ class SurfaceDefectDataset(Dataset):
     def __getitem__(self, idx: int) -> Dict[str, Any]:
         img_path = self.image_paths[idx]
 
-        # 1. Read Image in RGB
-        image = cv2.imread(img_path)
-        if image is None:
-            raise FileNotFoundError(f"Failed to read image at path: {img_path}")
-        image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+        image = _read_rgb(img_path)
         h, w = image.shape[:2]
-
-        # 2. Read or Rasterize Mask
-        if not self.is_test and self.mask_paths is not None:
-            mask_path = self.mask_paths[idx]
-            if mask_path.endswith(".xml"):
-                mask = rasterize_bbox_xml(mask_path, height=h, width=w)
+        if self.is_test:
+            # Unlabelled inference has no ground truth; do not manufacture a
+            # negative mask that could be mistaken for evaluation data.
+            if self.transform is not None:
+                image_tensor = self.transform(image=image)["image"]
             else:
-                raw_mask = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
-                if raw_mask is None:
-                    mask = np.zeros((h, w), dtype=np.uint8)
-                else:
-                    # Deterministic binarization: foreground defect = 1, background = 0
-                    mask = (raw_mask > 127).astype(np.uint8)
-        else:
-            mask = np.zeros((h, w), dtype=np.uint8)
+                image_tensor = torch.from_numpy(image.astype(np.float32).transpose(2, 0, 1) / 255.0).float()
+            return {"image": image_tensor, "image_path": img_path}
 
-        # 3. Apply Synchronized Albumentations Transforms
+        mask = _read_pixel_mask(self.mask_paths[idx], h, w)
         if self.transform is not None:
             augmented = self.transform(image=image, mask=mask)
             image_tensor = augmented["image"]
             mask_tensor = augmented["mask"]
             if not isinstance(mask_tensor, torch.Tensor):
                 mask_tensor = torch.from_numpy(mask_tensor)
-            mask_tensor = mask_tensor.unsqueeze(0).float()
         else:
-            # Fallback manual tensor conversion
-            image_norm = image.astype(np.float32) / 255.0
-            image_tensor = torch.from_numpy(image_norm.transpose(2, 0, 1)).float()
-            mask_tensor = torch.from_numpy(mask).unsqueeze(0).float()
+            image_tensor = torch.from_numpy(image.astype(np.float32).transpose(2, 0, 1) / 255.0).float()
+            mask_tensor = torch.from_numpy(mask)
 
-        return {
-            "image": image_tensor,
-            "mask": mask_tensor,
-            "image_path": img_path,
-        }
+        if (not isinstance(image_tensor, torch.Tensor) or image_tensor.ndim != 3
+                or not image_tensor.is_floating_point() or not image_tensor.numel()
+                or image_tensor.shape[0] != 3 or not torch.isfinite(image_tensor).all()
+                or mask_tensor.ndim != 2 or mask_tensor.shape != image_tensor.shape[-2:]
+                or not ((mask_tensor == 0) | (mask_tensor == 1)).all()):
+            raise ValueError("Transformed image and mask must be aligned finite RGB and binary tensors.")
+        return {"image": image_tensor, "mask": mask_tensor.unsqueeze(0).float(), "image_path": img_path}
 
 
 def prepare_dataset_splits(
@@ -248,119 +324,97 @@ def prepare_dataset_splits(
     test_ratio: float = 0.15,
     seed: int = 42,
 ) -> Dict[str, Tuple[List[str], List[str]]]:
-    """Scan directory, match paired images and masks, and create deterministic split manifests.
+    """Require complete one-to-one pixel-mask pairs and split deterministically.
 
-    Supports both directory structure with 'images/' & 'masks/' subfolders, or flat directories
-    matching prefixes.
-
-    Args:
-        data_dir: Source directory containing raw images and ground truth masks.
-        output_dir: Destination directory to store processed split lists.
-        train_ratio: Fraction for training set.
-        val_ratio: Fraction for validation set.
-        test_ratio: Fraction for test set.
-        seed: Random seed for deterministic reproducibility.
-
-    Returns:
-        Dict mapping 'train', 'val', 'test' to (image_paths, mask_paths) tuples.
+    Supported layouts are mirrored relative stems under sibling images/ and
+    masks/ roots, or legacy same-directory <stem>_mask lossless files. No
+    synthetic generation, XML fallback, ambiguous match, or missing label is
+    permitted. This function returns in-memory path lists; output_dir is
+    retained for caller compatibility and no files are written there.
     """
-    np.random.seed(seed)
-    os.makedirs(output_dir, exist_ok=True)
+    source = Path(data_dir).resolve(strict=True)
+    if not source.is_dir():
+        raise ValueError("Dataset source must be a directory.")
+    destination = Path(output_dir).resolve()
+    if destination == source or source in destination.parents:
+        raise ValueError("Processed output must be outside the raw dataset tree.")
+    ratios = (train_ratio, val_ratio, test_ratio)
+    if not all(math.isfinite(x) and 0 < x < 1 for x in ratios) or not math.isclose(sum(ratios), 1.0, abs_tol=1e-9):
+        raise ValueError("Dataset split ratios must be positive and sum to one.")
 
-    # Search common image extensions
-    valid_exts = ("*.jpg", "*.jpeg", "*.png", "*.bmp", "*.tif")
-    all_images: List[str] = []
+    image_root, mask_root = source / "images", source / "masks"
+    images: Dict[Path, Path] = {}
+    masks: Dict[Path, Path] = {}
 
-    img_subdir = os.path.join(data_dir, "images")
-    search_root = img_subdir if os.path.isdir(img_subdir) else data_dir
+    def add(index: Dict[Path, Path], key: Path, file: Path) -> None:
+        if key in index:
+            raise ValueError(f"Ambiguous dataset pair key: {key}")
+        # Don't let aliases redirect a structural match to a different file.
+        if file.resolve(strict=True) != file or not file.is_file():
+            raise ValueError("Dataset files must be regular non-aliased paths.")
+        index[key] = file
 
-    for ext in valid_exts:
-        all_images.extend(glob.glob(os.path.join(search_root, "**", ext), recursive=True))
+    def is_legacy_mask_name(path: Path) -> bool:
+        return "_mask." in path.name.lower() or path.stem.lower().endswith("_mask")
 
-    # Exclude any files that are inside masks subdirectories
-    all_images = [p for p in all_images if "mask" not in Path(p).parent.name.lower()]
-    all_images.sort()
+    if image_root.exists() or mask_root.exists():
+        if not image_root.is_dir() or not mask_root.is_dir():
+            raise ValueError("Canonical dataset requires both images/ and masks/ directories.")
+        # The source root is the only scan boundary. A recognizable legacy
+        # mask-like file outside masks/ indicates a mixed/ambiguous layout,
+        # even if it is in images/ or has an unsupported label extension.
+        for path in source.rglob("*"):
+            if mask_root not in path.parents and not path.is_dir() and is_legacy_mask_name(path):
+                raise ValueError("Legacy pixel-mask candidate outside canonical masks directory.")
+        for path in sorted(image_root.rglob("*")):
+            if path.is_file() and path.suffix.lower() in _IMAGE_EXTENSIONS:
+                add(images, path.relative_to(image_root).with_suffix(""), path)
+        for path in sorted(mask_root.rglob("*")):
+            if path.is_dir():
+                continue
+            # Every file inside this dedicated annotation namespace is
+            # a candidate; no unsupported label type can disappear silently.
+            if path.suffix.lower() not in _MASK_EXTENSIONS:
+                raise ValueError("Unsupported file in pixel-mask directory.")
+            add(masks, path.relative_to(mask_root).with_suffix(""), path)
+    else:
+        for path in sorted(source.rglob("*")):
+            if path.is_dir():
+                continue
+            key = path.relative_to(source).with_suffix("")
+            # Inspect mask-like names before filtering supported image
+            # extensions, including unsupported .xml/.gif and extra suffixes.
+            if is_legacy_mask_name(path):
+                if (not path.stem.endswith("_mask") or len(path.stem) <= 5
+                        or path.suffix.lower() not in _MASK_EXTENSIONS):
+                    raise ValueError("Unsupported or ambiguous flat pixel-mask file.")
+                add(masks, key.with_name(key.name[:-5]), path)
+            elif path.suffix.lower() in _IMAGE_EXTENSIONS:
+                add(images, key, path)
+
+    if not images or images.keys() != masks.keys():
+        raise ValueError("Dataset requires complete one-to-one image/pixel-mask pairs; missing or orphan labels are not allowed.")
 
     paired_images: List[str] = []
     paired_masks: List[str] = []
-
-    for img_path in all_images:
-        stem = Path(img_path).stem
-        parent = Path(img_path).parent
-
-        # Look for corresponding mask in sibling 'masks' folder or with '_mask' suffix
-        candidate_masks = [
-            os.path.join(parent.parent, "masks", f"{stem}.png"),
-            os.path.join(parent.parent, "masks", f"{stem}.bmp"),
-            os.path.join(parent, f"{stem}_mask.png"),
-            os.path.join(parent, f"{stem}_mask.bmp"),
-            os.path.join(data_dir, "masks", f"{stem}.png"),
-            os.path.join(data_dir, "masks", f"{stem}.bmp"),
-            os.path.join(data_dir, "annotations", f"{stem}.xml"),
-        ]
-
-        found_mask = None
-        for cand in candidate_masks:
-            if os.path.exists(cand):
-                found_mask = cand
-                break
-
-        if found_mask is not None:
-            paired_images.append(img_path)
-            paired_masks.append(found_mask)
-
-    logger.info("Matched %d paired image-mask samples in %s", len(paired_images), data_dir)
-
-    # If no paired masks found, synthesize verification sample pairs for testing
-    if len(paired_images) == 0:
-        logger.warning("No paired image-mask samples discovered. Synthesizing verification benchmark set.")
-        synthetic_dir = os.path.join(output_dir, "synthetic_benchmark")
-        os.makedirs(os.path.join(synthetic_dir, "images"), exist_ok=True)
-        os.makedirs(os.path.join(synthetic_dir, "masks"), exist_ok=True)
-
-        for i in range(40):
-            # Generate realistic metallic texture with surface defect (scratches / pits)
-            base_img = np.random.normal(140, 25, (256, 256, 3)).clip(0, 255).astype(np.uint8)
-            mask = np.zeros((256, 256), dtype=np.uint8)
-
-            # Insert defect: scratch or pitting cluster
-            if i % 2 == 0:
-                # Scratch (curved polyline)
-                pts = np.array([
-                    [np.random.randint(20, 100), np.random.randint(20, 100)],
-                    [np.random.randint(100, 180), np.random.randint(80, 180)],
-                    [np.random.randint(180, 240), np.random.randint(160, 240)],
-                ], dtype=np.int32)
-                cv2.polylines(base_img, [pts], isClosed=False, color=(40, 40, 40), thickness=3)
-                cv2.polylines(mask, [pts], isClosed=False, color=1, thickness=3)
-            else:
-                # Pitting / patch
-                cx, cy = np.random.randint(60, 200), np.random.randint(60, 200)
-                rx, ry = np.random.randint(10, 30), np.random.randint(8, 25)
-                cv2.ellipse(base_img, (cx, cy), (rx, ry), np.random.randint(0, 180), 0, 360, (50, 45, 45), -1)
-                cv2.ellipse(mask, (cx, cy), (rx, ry), np.random.randint(0, 180), 0, 360, 1, -1)
-
-            img_p = os.path.join(synthetic_dir, "images", f"surface_sample_{i:04d}.png")
-            msk_p = os.path.join(synthetic_dir, "masks", f"surface_sample_{i:04d}.png")
-            cv2.imwrite(img_p, cv2.cvtColor(base_img, cv2.COLOR_RGB2BGR))
-            cv2.imwrite(msk_p, mask * 255)
-            paired_images.append(img_p)
-            paired_masks.append(msk_p)
+    for key in sorted(images):
+        image_path, mask_path = str(images[key]), str(masks[key])
+        # Validate every pair before splitting or beginning training, including
+        # the held-out subset. No real data is copied or generated.
+        image = _read_rgb(image_path)
+        _read_pixel_mask(mask_path, *image.shape[:2])
+        paired_images.append(image_path)
+        paired_masks.append(mask_path)
 
     num_total = len(paired_images)
-    indices = np.random.permutation(num_total)
-
+    # Match the historical seeded permutation without mutating global NumPy RNG.
+    indices = np.random.RandomState(seed).permutation(num_total)
     train_end = int(train_ratio * num_total)
     val_end = train_end + int(val_ratio * num_total)
+    if not (0 < train_end < val_end < num_total):
+        raise ValueError("Dataset is too small for nonempty train, validation and test splits.")
 
-    train_idx = indices[:train_end]
-    val_idx = indices[train_end:val_end]
-    test_idx = indices[val_end:]
-
-    splits: Dict[str, Tuple[List[str], List[str]]] = {
-        "train": ([paired_images[i] for i in train_idx], [paired_masks[i] for i in train_idx]),
-        "val": ([paired_images[i] for i in val_idx], [paired_masks[i] for i in val_idx]),
-        "test": ([paired_images[i] for i in test_idx], [paired_masks[i] for i in test_idx]),
+    return {
+        name: ([paired_images[i] for i in selected], [paired_masks[i] for i in selected])
+        for name, selected in (("train", indices[:train_end]), ("val", indices[train_end:val_end]), ("test", indices[val_end:]))
     }
-
-    return splits
