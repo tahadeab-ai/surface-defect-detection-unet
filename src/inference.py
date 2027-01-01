@@ -189,7 +189,7 @@ class DefectSegmenter:
         defect_area_pct = (defect_pixels / max(total_pixels, 1)) * 100.0
         defect_count = len(valid_contours)
 
-        # 5. Generate Semi-Transparent Overlay with Crisp Contours & Badge
+        # 5. Generate Semi-Transparent Overlay with Crisp Contours
         overlay = image_input.copy()
         red_tint = np.zeros_like(image_input)
         red_tint[:, :] = (255, 30, 30)  # RGB Red
@@ -202,14 +202,10 @@ class DefectSegmenter:
         # Draw bright yellow/cyan boundary contour lines
         cv2.drawContours(overlay, valid_contours, -1, (255, 235, 20), 2)
 
-        # Quality inspection verdict (Pass if defect coverage < 0.50%)
+        # Preserve the legacy programmatic status field for existing callers,
+        # but never render a quality verdict or opaque badge over image pixels.
+        # A retained region is a model prediction, not a certified conclusion.
         status = "FAIL" if defect_area_pct >= 0.50 or defect_count > 0 else "PASS"
-        status_color = (230, 40, 40) if status == "FAIL" else (40, 200, 60)
-
-        # Draw inspection badge on top-left
-        badge_text = f"{status} | Defects: {defect_count} | Coverage: {defect_area_pct:.2f}%"
-        cv2.rectangle(overlay, (10, 10), (320, 42), (20, 20, 20), -1)
-        cv2.putText(overlay, badge_text, (16, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.50, status_color, 2, cv2.LINE_AA)
 
         latency_ms = (time.perf_counter() - t0) * 1000.0
 
