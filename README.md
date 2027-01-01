@@ -252,3 +252,7 @@ python app/app.py
 
 ## 📜 License
 The repository's source code is under [MIT](LICENSE). Check the terms of any datasets and external or released weights separately; the source-code license is not a blanket grant for those assets.
+
+---
+
+**Author:** Taha Dhiab (`tahadeab60@gmail.com`) · [GitHub](https://github.com/tahadeab-ai) · [Hugging Face](https://huggingface.co/tahadhiab) · [LinkedIn](https://www.linkedin.com/in/taha-dhiab)
