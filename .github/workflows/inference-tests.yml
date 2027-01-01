@@ -1,0 +1,52 @@
+name: Inference admission tests
+
+on:
+  push:
+    branches: ["main", "master"]
+    paths: ["app/**", "src/**", "tests/**", ".github/workflows/inference-tests.yml"]
+  pull_request:
+    paths: ["app/**", "src/**", "tests/**", ".github/workflows/inference-tests.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  inference-admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Fast source boundary tests without inference dependencies
+        run: |
+          python -m pip install --disable-pip-version-check pytest==8.3.5 numpy==1.26.4
+          python -m pytest -q -p no:cacheprovider tests/test_security.py tests/test_inference_admission.py --junitxml="$RUNNER_TEMP/source-tests.xml"
+      - name: Actual CPU checkpoint and inference-boundary tests with synthetic tiny tensors
+        run: |
+          python -m pip install --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          python -c 'import torch; assert torch.__version__.split("+")[0] == "2.7.1" and torch.version.cuda is None'
+          python -m pytest -q -p no:cacheprovider tests/test_checkpoint_loading.py --junitxml="$RUNNER_TEMP/checkpoint-tests.xml"
+      - name: Verify exact test totals and unchanged tracked source
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          for name, expected in (("source-tests.xml", 46), ("checkpoint-tests.xml", 36)):
+              path = Path(os.environ["RUNNER_TEMP"]) / name
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              assert len(suites) == 1
+              suite, = suites
+              assert int(suite.attrib["tests"]) == expected
+              assert all(int(suite.attrib.get(key, -1)) == 0 for key in ("failures", "errors", "skipped"))
+              assert len(suite.findall("testcase")) == expected
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
