@@ -1,4 +1,4 @@
-"""Branch-only missing-light diagnostic. No screenshot, real checkpoint, user data, or deployment."""
+"""Branch-only real missing-checkpoint browser matrix. No real model, user data, or deployment."""
 from __future__ import annotations
 
 import argparse
@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import stat
+import struct
 import sys
 from pathlib import Path
 from urllib.parse import urlparse
@@ -260,6 +261,17 @@ def contrast(locator):
     return round(value, 2)
 
 
+def capture(page, destination, viewport_width, viewport_height):
+    need(not destination.exists())
+    data = page.screenshot(full_page=True, animations="disabled", timeout=15000)
+    need(33 <= len(data) <= 4 * 1024 * 1024 and
+         data[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" and data[-8:-4] == b"IEND")
+    width, height = struct.unpack(">II", data[16:24])
+    need(width == viewport_width and viewport_height <= height <= 5000)
+    with destination.open("xb") as target:
+        target.write(data)
+
+
 def empty_result(page):
     diag_expect("EMPTY_SUBMITTED_IMAGE", component_block(page, SUBMITTED_LABEL).locator("img")).to_have_count(0)
     diag_expect("EMPTY_OVERLAY_IMAGE", component_block(page, OVERLAY_LABEL).locator("img")).to_have_count(0)
@@ -311,7 +323,7 @@ def main(args):
         marker("REAL_MISSING_CHECKPOINT_REFUSAL")
     else:
         raise ValueError("Missing checkpoint was not refused")
-    # Only the genuine missing-checkpoint path is admitted in this diagnostic.
+    # Only the genuine missing-checkpoint path is admitted in this matrix.
     need(args.mode == "missing")
     np.random.seed(42)
     app = importlib.import_module("app.app")
@@ -339,44 +351,57 @@ def main(args):
             try:
                 need(browser.version == BROWSER_VERSION)
                 marker("BROWSER_VERSION_PASS")
-                stage("MISSING_LIGHT")
-                width, height, scheme = 1280, 900, "light"
-                context, page, counts = browser_context(browser, width, height, scheme)
-                try:
-                    monitor_analysis(page, counts, analysis_index)
-                    stage("DIAG_NAVIGATE")
-                    page.goto(URL, wait_until="domcontentloaded", timeout=20000)
-                    status = page.get_by_role("heading", name="MODEL UNAVAILABLE — no inspection performed")
-                    diag_expect("STATUS_INITIAL", status).to_be_visible()
-                    diag_expect("ANALYZE_DISABLED_INITIAL", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
-                    stage("DIAG_UPLOAD")
-                    prove_input_label_partition(page)
-                    upload(page, first, 96, 64, first_color)
-                    diag_expect("STATUS_AFTER_UPLOAD", status).to_be_visible()
-                    diag_expect("ANALYZE_DISABLED_AFTER_UPLOAD", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
-                    stage("DIAG_EMPTY_RESULT")
-                    empty_result(page)
-                    stage("DIAG_MASK")
-                    diag_expect("MASK_IMAGE_EMPTY", show_mask(page).locator("img")).to_have_count(0)
-                    stage("DIAG_LAYOUT")
-                    layout(page, width, height, scheme == "dark")
-                    stage("DIAG_TITLE_CONTRAST")
-                    title_ratio = contrast(page.get_by_role("heading", name="Surface inspection", exact=True))
-                    stage("DIAG_STATUS_CONTRAST")
-                    status_ratio = contrast(status)
-                    marker(f"CONTRAST_MISSING_LIGHT {title_ratio:.2f} {status_ratio:.2f}")
-                    stage("DIAG_COUNTS")
+                matrix = (
+                    ("DESKTOP_LIGHT", 1280, 900, "light"),
+                    ("DESKTOP_DARK", 1280, 900, "dark"),
+                    ("COMPACT_LIGHT", 390, 844, "light"),
+                    ("COMPACT_DARK", 390, 844, "dark"),
+                )
+                for label, width, height, scheme in matrix:
+                    stage("MISSING_" + label)
+                    context, page, counts = browser_context(browser, width, height, scheme)
+                    try:
+                        monitor_analysis(page, counts, analysis_index)
+                        stage("DIAG_NAVIGATE")
+                        page.goto(URL, wait_until="domcontentloaded", timeout=20000)
+                        status = page.get_by_role("heading", name="MODEL UNAVAILABLE — no inspection performed")
+                        diag_expect("STATUS_INITIAL", status).to_be_visible()
+                        diag_expect("ANALYZE_DISABLED_INITIAL", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
+                        stage("DIAG_UPLOAD")
+                        prove_input_label_partition(page)
+                        upload(page, first, 96, 64, first_color)
+                        diag_expect("STATUS_AFTER_UPLOAD", status).to_be_visible()
+                        diag_expect("ANALYZE_DISABLED_AFTER_UPLOAD", page.get_by_role("button", name="Analyze image", exact=True)).to_be_disabled()
+                        stage("DIAG_EMPTY_RESULT")
+                        empty_result(page)
+                        stage("DIAG_MASK")
+                        diag_expect("MASK_IMAGE_EMPTY", show_mask(page).locator("img")).to_have_count(0)
+                        stage("DIAG_LAYOUT")
+                        layout(page, width, height, scheme == "dark")
+                        stage("DIAG_TITLE_CONTRAST")
+                        title_ratio = contrast(page.get_by_role("heading", name="Surface inspection", exact=True))
+                        stage("DIAG_STATUS_CONTRAST")
+                        status_ratio = contrast(status)
+                        marker(f"CONTRAST_MISSING_{label} {title_ratio:.2f} {status_ratio:.2f}")
+                        stage("DIAG_COUNTS")
+                        counts_ok(counts, 0)
+                        stage("DIAG_CAPTURE")
+                        destination = screens / ("missing-" + label.lower().replace("_", "-") + ".png")
+                        capture(page, destination, width, height)
+                        stage("DIAG_POST_CAPTURE_COUNTS")
+                        counts_ok(counts, 0)
+                    except Exception as exc:
+                        failure = (label, STAGE, failure_category(exc))
+                        need(counts["analysis"] == 0 and counts["invalid_queue"] == 0)
+                    finally:
+                        context.close()
+                    if failure is not None:
+                        break
+                    stage("DIAG_CONTEXT_CLOSED_COUNTS")
                     counts_ok(counts, 0)
-                    marker("DIAGNOSTIC_MISSING_LIGHT_ALL_PREDICATES_PASS")
-                except Exception as exc:
-                    # Keep only a fixed category and last instrumented stage.
-                    # No DOM, paths, raw error, images, or URLs are emitted.
-                    failure = (STAGE, failure_category(exc))
-                    # No diagnosis is accepted if an unexpected analysis request
-                    # or malformed queue request occurred before the failed assertion.
-                    need(counts["analysis"] == 0 and counts["invalid_queue"] == 0)
-                finally:
-                    context.close()
+                    marker("MISSING_MATRIX_CASE_PASS_" + label)
+                if failure is None:
+                    marker("MISSING_MATRIX_ALL_FOUR_NO_ANALYSIS")
             finally:
                 browser.close()
     finally:
@@ -386,12 +411,14 @@ def main(args):
         probe.settimeout(1)
         need(probe.connect_ex(("127.0.0.1", PORT)) != 0)
     need(not missing_path.exists())
-    need(not list(screens.iterdir()))
     marker("LOOPBACK_TEARDOWN_PASS")
     if failure is not None:
-        marker("DIAGNOSTIC_FAILURE_" + failure[0] + "_" + failure[1])
+        marker("MATRIX_FAILURE_" + "_".join(failure))
         sys.exit(2)
-    marker("DIAGNOSTIC_ONLY_COMPLETE")
+    expected = {"missing-desktop-light.png", "missing-desktop-dark.png",
+                "missing-compact-light.png", "missing-compact-dark.png"}
+    need({item.name for item in screens.iterdir()} == expected)
+    marker("MISSING_MATRIX_COMPLETE")
 
 
 if __name__ == "__main__":
