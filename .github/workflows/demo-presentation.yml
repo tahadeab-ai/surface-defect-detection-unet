@@ -1,0 +1,92 @@
+name: Demo presentation tests
+
+on:
+  push:
+    branches: ["qual/surface-demo-presentation-e8a8d553-v1"]
+    paths: [".github/workflows/demo-presentation.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  presentation:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-presentation-e8a8d553-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact owner first push and reviewed source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise RuntimeError("Exact demo presentation source HOLD")
+          base="e8a8d553906364bb89c8ce7fb9c948e6a5caea2d"
+          workflow=".github/workflows/demo-presentation.yml"
+          branch="refs/heads/qual/surface-demo-presentation-e8a8d553-v1"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1",head)==f"{head} {base}")
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch)
+          need(event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+          need(os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/surface-defect-detection-unet/"+workflow+"@"+branch)
+          delta={"app/app.py":"M","src/inference.py":"M","README.md":"M","tests/test_demo_presentation.py":"A",".github/workflows/demo-presentation.yml":"A","docs/DEMO_UI_CONTRACT.md":"A"}
+          before={"app/app.py":"3e610538636d966806d7b1ca73497d5ec8af00f0","src/inference.py":"1adbd0aca9c38a90840336e23ba0c6937af1f99e","README.md":"1c21788979e621bb6677bebd598ab32f45919157"}
+          after={"app/app.py":"f3fceffb45579f3446df9a554f54a5d816de9c90","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","README.md":"e0456eef9f1183a11cacd14163f21d2ee845af4e","tests/test_demo_presentation.py":"48cfc2aadc05d24fcc1e117079a9097785d44c2f","docs/DEMO_UI_CONTRACT.md":"9aa671ee8b2f601cc493cf194a54f54c36f6d817","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","tests/test_inference_admission.py":"f9872c3359a058a0701ee0b8c75ec65bbeefbc01","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d",".github/workflows/inference-tests.yml":"50d6473a79bb06ad552fd774596aaf7c059502d8"}
+          unchanged={"src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","tests/test_inference_admission.py":"f9872c3359a058a0701ee0b8c75ec65bbeefbc01","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d",".github/workflows/inference-tests.yml":"50d6473a79bb06ad552fd774596aaf7c059502d8"}
+          need(sorted(git("diff","--name-status","--no-renames",base,head).splitlines())==sorted(f"{kind}\t{path}" for path,kind in delta.items()))
+          for path,kind in delta.items():
+              if kind=="A": need(not git("ls-tree",base,"--",path))
+              else: need(git("rev-parse",base+":"+path)==before[path])
+          for path,digest in unchanged.items(): need(git("rev-parse",base+":"+path)==digest)
+          for path,digest in after.items():
+              need(Path(path).is_file() and not Path(path).is_symlink() and git("rev-parse",head+":"+path)==digest and git("hash-object","--no-filters",path)==digest)
+          need(Path(workflow).is_file() and not Path(workflow).is_symlink() and git("hash-object","--no-filters",workflow)==git("rev-parse",head+":"+workflow))
+          need(not git("status","--porcelain"))
+          print("SURFACE_DEMO_PRESENTATION_EXACT_SOURCE_PASS")
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.11"
+      - name: Actual source presentation adapter with tiny synthetic NumPy arrays
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM --kill-after=10s 120s python -m pip install --disable-pip-version-check pytest==8.3.5 numpy==1.26.4
+          timeout --signal=TERM --kill-after=10s 120s python -m pytest -q -p no:cacheprovider tests/test_demo_presentation.py --junitxml="$RUNNER_TEMP/demo-presentation.xml"
+      - name: Require exact tests and unchanged tracked files
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path = Path(os.environ["RUNNER_TEMP"]) / "demo-presentation.xml"
+          assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 262144
+          root = ET.parse(path).getroot()
+          suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+          assert len(suites) == 1
+          suite, = suites
+          assert int(suite.attrib["tests"]) == 21
+          assert all(int(suite.attrib.get(key, -1)) == 0 for key in ("failures", "errors", "skipped"))
+          cases = suite.findall("testcase")
+          names = ["test_model_unavailable_has_no_prediction_or_inference","test_ready_empty_input_has_explicit_guidance_and_no_inference","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[not RGB]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image1]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image2]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image3]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image4]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image5]","test_invalid_snapshot_settings_refuse_inference[nan-15]","test_invalid_snapshot_settings_refuse_inference[inf-15]","test_invalid_snapshot_settings_refuse_inference[-0.1-15]","test_invalid_snapshot_settings_refuse_inference[1.1-15]","test_invalid_snapshot_settings_refuse_inference[0.5-1.25]","test_invalid_snapshot_settings_refuse_inference[0.5--1]","test_invalid_snapshot_settings_refuse_inference[0.5-inf]","test_model_result_is_neutral_and_bound_to_original_snapshot[False]","test_model_result_is_neutral_and_bound_to_original_snapshot[True]","test_failure_clears_previous_snapshot_and_hides_exception[no-result]","test_failure_clears_previous_snapshot_and_hides_exception[exception]","test_source_has_one_explicit_event_and_no_automatic_inference","test_source_overlay_no_longer_paints_quality_verdict_on_image"]
+          assert len(cases) == len(names) == len(set(names)) == 21
+          assert sorted(c.attrib.get("name") for c in cases) == sorted(names)
+          assert all(c.attrib.get("classname") == "tests.test_demo_presentation" and len(c) == 0 for c in cases)
+          for name in names: print("SURFACE_DEMO_PRESENTATION_CASE_PASS " + name)
+          print("SURFACE_DEMO_PRESENTATION_21_ACTUAL_PASS")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
