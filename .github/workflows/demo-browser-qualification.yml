@@ -1,17 +1,17 @@
 name: Surface demo missing-light diagnostic
 on:
   push:
-    branches: ['qual/surface-demo-browser-label-scope-680d8da2-v1']
+    branches: ['qual/surface-demo-browser-receipt-5a42b7de-v1']
     paths: ['.github/workflows/demo-browser-qualification.yml']
 permissions:
   contents: read
 jobs:
   browser:
-    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-label-scope-680d8da2-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-demo-browser-receipt-5a42b7de-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
-      group: surface-demo-browser-label-scope-680d8da2-v1
+      group: surface-demo-browser-receipt-5a42b7de-v1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -31,8 +31,8 @@ jobs:
               return subprocess.check_output(["git",*args],text=True).strip()
           def need(ok):
               if not ok: raise ValueError("Browser qualification source HOLD")
-          base="680d8da25cd280293196d5a37d91e924ff13603e"
-          branch="refs/heads/qual/surface-demo-browser-label-scope-680d8da2-v1"
+          base="5a42b7de6dec8127639f58286f94f1527daf079e"
+          branch="refs/heads/qual/surface-demo-browser-receipt-5a42b7de-v1"
           workflow=".github/workflows/demo-browser-qualification.yml"
           fixture="tests/demo_browser_fixture.py"
           head=git("rev-parse","HEAD")
@@ -45,7 +45,7 @@ jobs:
                os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and
                os.environ["GITHUB_WORKFLOW_SHA"]==head and
                os.environ["GITHUB_WORKFLOW_REF"]==f"tahadeab-ai/surface-defect-detection-unet/{workflow}@{branch}")
-          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(["M\t"+workflow,"M\t"+fixture]))
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==["M\t"+workflow])
           pins={"app/app.py":"f3fceffb45579f3446df9a554f54a5d816de9c90",
                 "src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a",
                 "src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0",
@@ -60,17 +60,17 @@ jobs:
               need(stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("rev-parse",base+":"+path)==digest and git("rev-parse","HEAD:"+path)==digest and
                    git("hash-object","--no-filters",path)==digest)
-          pre={workflow:"e262c3e42e3f9f331e542d19f2404d496d672ed4",fixture:"9e6a798f8a72ff91f235e90d1cd3316b85fdc1a8"}
+          pre={workflow:"263d85e8931fb21c1d2fe86c31918c71c47ba55d",fixture:"d30da5b1a5f87f549a6439d2b8b8dce0a2669b02"}
           for path,digest in pre.items():
               need(git("rev-parse",base+":"+path)==digest and stat.S_ISREG(Path(path).lstat().st_mode) and
                    git("hash-object","--no-filters",path)==git("rev-parse","HEAD:"+path))
-          need(git("rev-parse","HEAD:"+fixture)=="d30da5b1a5f87f549a6439d2b8b8dce0a2669b02")
+          need(git("rev-parse","HEAD:"+fixture)==pre[fixture])
           need(not git("status","--porcelain"))
           tracked=git("ls-files").splitlines()
           need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or
                        p.startswith(("checkpoints/","data/raw/","data/processed/")) for p in tracked))
           need(not Path("checkpoints").exists() and not Path("data").exists())
-          print("SURFACE_BROWSER_SOURCE_PASS pins=9 delta=2")
+          print("SURFACE_BROWSER_SOURCE_PASS pins=10 delta=1")
           PY
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
@@ -179,8 +179,15 @@ jobs:
           schedules=[possible(r,o) for r in (False,True) for o in (False,True)]
           def valid(wanted,row):
               if wanted!="CONTRAST_MISSING_LIGHT": return wanted==row
-              match=re.fullmatch(r"CONTRAST_MISSING_LIGHT ([0-9]{1,2}\\.[0-9]{2}) ([0-9]{1,2}\\.[0-9]{2})",row)
+              match=re.fullmatch(r"CONTRAST_MISSING_LIGHT ([0-9]{1,2}\.[0-9]{2}) ([0-9]{1,2}\.[0-9]{2})",row)
               return bool(match and all(4.5<=float(x)<=21 for x in match.groups()))
+          # Reject regression in decimal grammar and numeric contrast bounds.
+          assert valid("CONTRAST_MISSING_LIGHT","CONTRAST_MISSING_LIGHT 4.50 21.00")
+          assert valid("CONTRAST_MISSING_LIGHT","CONTRAST_MISSING_LIGHT 18.66 8.97")
+          assert all(not valid("CONTRAST_MISSING_LIGHT",row) for row in (
+              "CONTRAST_MISSING_LIGHT 4.49 21.00","CONTRAST_MISSING_LIGHT 4.50 21.01",
+              "CONTRAST_MISSING_LIGHT 18x66 8.97","CONTRAST_MISSING_LIGHT 18\\x66 8.97",
+              "CONTRAST_MISSING_LIGHT 18.660 8.97","CONTRAST_MISSING_LIGHT 18.66 8.97 extra"))
           def prefix(got,wanted):
               return len(got)<=len(wanted) and all(valid(a,b) for a,b in zip(wanted,got))
           if mode!="missing" or cap!="0" or rows[:len(common)]!=common:
@@ -199,7 +206,18 @@ jobs:
           settled_complete=(child=="0" and any(len(observed)==len(schedule) and prefix(observed,schedule)
               for schedule in schedules) and last=="DIAGNOSTIC_ONLY_COMPLETE")
           if not (settled_failure or settled_complete):
-              print("SURFACE_BROWSER_DIAGNOSTIC_SEQUENCE_HOLD")
+              def matched_prefix(schedule):
+                  count=0
+                  for expected,actual in zip(schedule,observed):
+                      if not valid(expected,actual): break
+                      count+=1
+                  return count
+              best=max(matched_prefix(schedule) for schedule in schedules)
+              # Only bounded counts and fixed categories, never an unexpected row.
+              exit_kind="COMPLETE" if child=="0" else "FAILURE" if child=="2" else "OTHER"
+              suffix_kind=("KNOWN_COMPLETE" if last=="DIAGNOSTIC_ONLY_COMPLETE" else
+                  "KNOWN_FAILURE" if re.fullmatch(r"DIAGNOSTIC_FAILURE_DIAG_[A-Z_]+_(BROWSER_TIMEOUT|ASSERTION|CHECK|OS|OTHER)",last) else "OTHER")
+              print(f"SURFACE_BROWSER_DIAGNOSTIC_SEQUENCE_HOLD observed={len(observed)} matched={best} exit={exit_kind} suffix={suffix_kind}")
               raise ValueError("Browser diagnostic receipt held")
           for row in rows: print("SURFACE_BROWSER_"+row)
           print("SURFACE_BROWSER_DIAGNOSTIC_RECEIPT_ONLY_NO_UI_ADMISSION")
