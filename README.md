@@ -22,6 +22,25 @@ The repository includes a Gradio app for segmenting surface images with an adjus
 
 The revised interface has named synthetic example controls, concise prediction metrics and compact visible empty output panels when the checkpoint is unavailable. The [stacked source qualification](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53130139227) used Gradio 6.34.0: 46 source checks, 21 synthetic presentation cases and four real missing-checkpoint browser cases (desktop/compact, light/dark) passed. This does not verify model-ready inference, real defect accuracy, a complete slider-reset interaction, production deployment or industrial quality acceptance. See [demo interaction and qualification details](docs/DEMO_UI_CONTRACT.md).
 
+### Responsive missing-checkpoint interface (actual browser captures)
+
+The following original, unmodified screenshots come from the [stacked Gradio 6.34.0 qualification](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53130139227) at `9d47c6f1`. The real local browser selected a synthetic example and uploaded a generated image while the required checkpoint was absent. The captured app, inference, requirements and test source blobs are unchanged in the integrated source. **Analyze stayed disabled, metrics and prediction images remained empty, and no inspection ran.** Desktop and compact viewports were tested in light and dark mode; the examples are not benchmark or user images.
+
+| Desktop · light | Desktop · dark |
+| :---: | :---: |
+| <img src="assets/demo-ui/9d47c6f1/missing-desktop-light.png" alt="Desktop light Surface inspection demo, missing checkpoint, disabled Analyze and empty results" width="420"> | <img src="assets/demo-ui/9d47c6f1/missing-desktop-dark.png" alt="Desktop dark Surface inspection demo, missing checkpoint, disabled Analyze and empty results" width="420"> |
+
+<details>
+<summary>Compact browser layout — light and dark</summary>
+
+| Compact · light | Compact · dark |
+| :---: | :---: |
+| <img src="assets/demo-ui/9d47c6f1/missing-compact-light.png" alt="Compact light full browser page, model unavailable and empty inspection outputs" width="195"> | <img src="assets/demo-ui/9d47c6f1/missing-compact-dark.png" alt="Compact dark full browser page, model unavailable and empty inspection outputs" width="195"> |
+
+</details>
+
+These captures establish the tested missing-checkpoint UI behavior only, not model-ready inference, real defect accuracy, industrial acceptance, deployment or physical-device performance. [Screenshot provenance and SHA-256 inventory](docs/DEMO_UI_SCREENSHOTS.md).
+
 ---
 
 ## 📌 Project Scope
