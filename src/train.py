@@ -7,7 +7,6 @@ Dice score, manages learning rate schedules, and saves best model checkpoints.
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import os
 import time
@@ -28,6 +27,7 @@ from src.dataset import (
     get_validation_transforms,
     prepare_dataset_splits,
 )
+from src.history_io import save_training_history_atomic
 from src.losses import get_loss_function
 from src.metrics import FOREGROUND_METRIC_VERSION, ForegroundConfusion
 from src.model import build_unet_model, count_parameters
@@ -351,8 +351,7 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
 
     # Save training history JSON
     history_path = os.path.join(ckpt_dir, "training_history.json")
-    with open(history_path, "w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2)
+    save_training_history_atomic(history, history_path)
     logger.info("Saved training history to %s", history_path)
 
     return history

@@ -26,7 +26,7 @@ jobs:
       - name: Fast source, presentation and synthetic CPU overlay tests without model runtime
         run: |
           python -m pip install --disable-pip-version-check pytest==8.3.5 numpy==1.26.4 opencv-python-headless==4.10.0.84
-          python -m pytest -q -p no:cacheprovider tests/test_security.py tests/test_inference_admission.py tests/test_demo_presentation.py tests/test_overlay_tiles.py --junitxml="$RUNNER_TEMP/source-tests.xml"
+          python -m pytest -q -p no:cacheprovider tests/test_security.py tests/test_inference_admission.py tests/test_demo_presentation.py tests/test_overlay_tiles.py tests/test_history_publication.py --junitxml="$RUNNER_TEMP/source-tests.xml"
       - name: Actual CPU checkpoint and inference-boundary tests with synthetic tiny tensors
         run: |
           python -m pip install --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
@@ -41,7 +41,8 @@ jobs:
           from xml.etree import ElementTree as ET
           reports = {
               "source-tests.xml": {"tests.test_security": 6, "tests.test_inference_admission": 42,
-                                   "tests.test_demo_presentation": 21, "tests.test_overlay_tiles": 16},
+                                   "tests.test_demo_presentation": 21, "tests.test_overlay_tiles": 16,
+                                   "tests.test_history_publication": 19},
               "checkpoint-tests.xml": {"tests.test_checkpoint_loading": 43, "tests.test_checkpoint_publication": 16},
           }
           for name, groups in reports.items():
