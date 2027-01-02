@@ -69,6 +69,8 @@ The default U-Net uses a **ResNet-34 encoder pretrained on ImageNet**. The repos
 ### 2. Contrast Limited Adaptive Histogram Equalization (CLAHE)
 Factory imaging setups suffer from directional glare, non-uniform LED lighting, and oil sheen reflections on metallic plates. Applying standard global histogram equalization amplifies sensor noise. **CLAHE** operates on local tiles (`tile_grid_size=(8, 8)`) and clips contrast amplification (`clip_limit=2.0`). Its effect depends on the input; the published history does not isolate the effect of CLAHE.
 
+In the historical pipeline, Albumentations interprets the scalar `clip_limit=2.0` as a sampled range from 1 to 2, so validation and inference do not use a fixed CLAHE parameter per call. The optional `eval-clahe2-lab-rgb-v1` profile instead fixes the tuple to `(2.0, 2.0)` under Albumentations 2.0.8. It is available for explicit pre-instantiated-model evaluation only; the existing training, checkpoint-loading, and demo defaults remain unchanged. The historical validation figures below were not rerun or rewritten. This profile's parity scope is the same decoded RGB uint8 array: the labelled dataset ignores EXIF orientation to preserve mask coordinates, whereas the Gradio upload decoder can apply EXIF orientation. It does not establish encoded-file upload parity, model quality, or production readiness.
+
 ### 3. Extreme Class Imbalance Mitigation (Combo Loss)
 When defects are rare, pixel accuracy can look high even if a model misses all foreground pixels. The project uses a **Hybrid Combo Loss**:
 
