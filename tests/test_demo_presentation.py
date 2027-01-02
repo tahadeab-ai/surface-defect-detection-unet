@@ -177,8 +177,14 @@ def test_source_overlay_no_longer_paints_quality_verdict_on_image():
     tree = ast.parse((ROOT / "src/inference.py").read_text(encoding="utf-8"))
     cls = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "DefectSegmenter")
     method = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == "predict_image")
+    helper = next(node for node in tree.body if isinstance(node, ast.FunctionDef)
+                  and node.name == "_blend_defect_overlay")
+    assert sum(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == helper.name for node in ast.walk(method)
+    ) == 1
     cv2_calls = [
-        node.func.attr for node in ast.walk(method)
+        node.func.attr for scope in (method, helper) for node in ast.walk(scope)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
         and isinstance(node.func.value, ast.Name) and node.func.value.id == "cv2"
     ]
