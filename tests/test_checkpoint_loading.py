@@ -6,6 +6,8 @@ import ast
 import math
 import pickle
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -259,3 +261,86 @@ def test_actual_inference_rejects_invalid_resized_probability_map(bad_map):
     with pytest.raises(ValueError, match="invalid resized defect probabilities"):
         ns["predict_image"](_fake_segmenter(torch.zeros(1, 1, 2, 2)),
                             np.zeros((3, 3, 3), dtype=np.uint8))
+
+
+def _synthetic_contour_scene(transform_hook=None):
+    # A small and a large disconnected region. No model/checkpoint is loaded;
+    # deterministic logits are supplied to the actual method with real CPU
+    # torch/NumPy/OpenCV postprocessing.
+    logits = torch.full((1, 1, 24, 24), -10.0)
+    logits[0, 0, 2:7, 2:7] = 10.0
+    logits[0, 0, 12:21, 12:21] = 10.0
+
+    def transform(image):
+        if transform_hook is not None:
+            transform_hook()
+        return {"image": torch.zeros(3, 24, 24)}
+
+    fake = SimpleNamespace(
+        threshold=0.5, min_contour_area=15, target_size=(24, 24),
+        device=torch.device("cpu"), transform=transform, model=lambda tensor: logits,
+    )
+    return fake, np.zeros((24, 24, 3), dtype=np.uint8)
+
+
+def test_actual_contour_override_preserves_default_and_exact_legacy_behavior():
+    from src.inference import DefectSegmenter
+
+    fake, image = _synthetic_contour_scene()
+    predict = DefectSegmenter.predict_image
+    before = predict(fake, image)
+    low = predict(fake, image, min_contour_area=0)
+    high = predict(fake, image, min_contour_area=100)
+    explicit_default = predict(fake, image, min_contour_area=15)
+    after = predict(fake, image)
+    assert fake.min_contour_area == 15
+    assert [low["defect_count"], before["defect_count"], high["defect_count"]] == [2, 1, 0]
+    assert low["defect_area_pct"] > before["defect_area_pct"] > high["defect_area_pct"] == 0
+    for candidate in (explicit_default, after):
+        for key in ("prob_map", "binary_mask", "overlay"):
+            assert np.array_equal(before[key], candidate[key])
+        for key in ("defect_count", "defect_area_pct", "status"):
+            assert before[key] == candidate[key]
+
+
+def test_actual_concurrent_contour_overrides_are_request_local():
+    from src.inference import DefectSegmenter
+
+    rendezvous = Barrier(2)
+    fake, image = _synthetic_contour_scene(lambda: rendezvous.wait(timeout=3))
+    predict = DefectSegmenter.predict_image
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        low = pool.submit(predict, fake, image.copy(), min_contour_area=0)
+        high = pool.submit(predict, fake, image.copy(), min_contour_area=100)
+        low_result, high_result = low.result(timeout=5), high.result(timeout=5)
+    assert low_result["defect_count"] == 2 and high_result["defect_count"] == 0
+    assert fake.min_contour_area == 15
+
+
+def test_actual_contour_default_is_snapshotted_before_preprocessing():
+    from src.inference import DefectSegmenter
+
+    fake, image = _synthetic_contour_scene()
+    original_transform = fake.transform
+
+    def change_during_preprocess(image):
+        fake.min_contour_area = 100
+        return original_transform(image)
+
+    fake.transform = change_during_preprocess
+    first = DefectSegmenter.predict_image(fake, image)
+    second = DefectSegmenter.predict_image(fake, image)
+    assert first["defect_count"] == 1
+    assert second["defect_count"] == 0
+
+
+@pytest.mark.parametrize("min_area", [float("nan"), float("inf"), -1, 1.25])
+def test_actual_invalid_contour_override_refuses_before_preprocessing(min_area):
+    from src.inference import DefectSegmenter
+
+    fake, image = _synthetic_contour_scene()
+    fake.transform = _no_build
+    fake.model = _no_build
+    with pytest.raises(ValueError, match="Minimum contour area"):
+        DefectSegmenter.predict_image(fake, image, min_contour_area=min_area)
+    assert fake.min_contour_area == 15

@@ -8,6 +8,8 @@ import ast
 import logging
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Optional, Tuple
@@ -158,7 +160,7 @@ def test_loaded_segmenter_retains_existing_success_path_and_no_input_clears():
     overlay = image.copy()
     mask = np.zeros((2, 2), dtype=np.uint8)
     fake = SimpleNamespace(
-        predict_image=lambda image, threshold: {
+        predict_image=lambda image, threshold, *, min_contour_area: {
             "overlay": overlay, "binary_mask": mask,
             "defect_area_pct": 0, "defect_count": 0, "latency_ms": 2,
         }
@@ -248,3 +250,55 @@ def test_invalid_image_shape_dtype_or_empty_refused_before_predict(image):
     ns = _app_namespace(_unexpected, SimpleNamespace(predict_image=_unexpected))
     result = ns["inspect_surface"](image, 0.5, 15, 0.5)
     assert result == (None, None, ns["INSPECTION_UNAVAILABLE_STATUS"], "—", "—", "—")
+
+
+def test_concurrent_programmatic_requests_do_not_mutate_segmenter_defaults():
+    image = np.zeros((4, 4, 3), dtype=np.uint8)
+    rendezvous = Barrier(2)
+
+    class Engine:
+        min_contour_area = 15
+
+        def predict_image(self, image, threshold, *, min_contour_area=None):
+            # Both callbacks have entered the actual app invocation before
+            # inspecting settings. Cross-request mutation cannot hide here.
+            rendezvous.wait(timeout=3)
+            assert self.min_contour_area == 15
+            assert (threshold, min_contour_area) in {(0.35, 5), (0.75, 80)}
+            mask = np.zeros(image.shape[:2], dtype=np.uint8)
+            if min_contour_area == 5:
+                mask[0, 0] = 255
+            return {"overlay": image.copy(), "binary_mask": mask,
+                    "defect_area_pct": float(np.count_nonzero(mask)) / mask.size * 100.0,
+                    "defect_count": int(bool(np.any(mask))), "latency_ms": 1.0}
+
+    engine = Engine()
+    inspect = _app_namespace(_unexpected, engine)["inspect_surface"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        low = pool.submit(inspect, image.copy(), 0.35, 5, 0.50)
+        high = pool.submit(inspect, image.copy(), 0.75, 80, 0.50)
+        low_result = low.result(timeout=5)
+        high_result = high.result(timeout=5)
+    assert "FAIL" in low_result[2] and low_result[3] == "**1** blobs"
+    assert "PASS" in high_result[2] and high_result[3] == "**0** blobs"
+    assert engine.min_contour_area == 15
+
+
+def test_failed_request_does_not_change_default_or_retry(caplog):
+    class Engine:
+        min_contour_area = 15
+
+        def __init__(self):
+            self.calls = []
+
+        def predict_image(self, image, threshold, *, min_contour_area):
+            self.calls.append((threshold, min_contour_area))
+            raise RuntimeError("PRIVATE/request-failure")
+
+    engine = Engine()
+    ns = _app_namespace(_unexpected, engine)
+    result = ns["inspect_surface"](np.zeros((4, 4, 3), dtype=np.uint8), 0.4, 70, 0.5)
+    assert result == (None, None, ns["INSPECTION_UNAVAILABLE_STATUS"], "—", "—", "—")
+    assert engine.calls == [(0.4, 70)]
+    assert engine.min_contour_area == 15
+    assert "PRIVATE/request-failure" not in caplog.text
