@@ -3,9 +3,9 @@ name: Dataset integrity and foreground metric tests
 on:
   push:
     branches: ["main", "master"]
-    paths: ["src/dataset.py", "src/train.py", "src/metrics.py", "tests/test_dataset_integrity.py", "tests/test_foreground_metrics.py", ".github/workflows/dataset-integrity.yml"]
+    paths: ["src/__init__.py", "src/dataset.py", "src/train.py", "src/metrics.py", "src/losses.py", "src/model.py", "tests/test_dataset_integrity.py", "tests/test_foreground_metrics.py", ".github/workflows/dataset-integrity.yml"]
   pull_request:
-    paths: ["src/dataset.py", "src/train.py", "src/metrics.py", "tests/test_dataset_integrity.py", "tests/test_foreground_metrics.py", ".github/workflows/dataset-integrity.yml"]
+    paths: ["src/__init__.py", "src/dataset.py", "src/train.py", "src/metrics.py", "src/losses.py", "src/model.py", "tests/test_dataset_integrity.py", "tests/test_foreground_metrics.py", ".github/workflows/dataset-integrity.yml"]
 
 permissions:
   contents: read
