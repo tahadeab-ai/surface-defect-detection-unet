@@ -1,0 +1,238 @@
+name: Surface overlay bounded CPU equivalence qualification
+on:
+  push:
+    branches: ['qual/surface-overlay-tile-3eea665c-v1']
+    paths: ['.github/workflows/overlay-tile-qualification.yml']
+permissions:
+  contents: read
+concurrency:
+  group: surface-overlay-tile-3eea665c-v1
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-overlay-tile-3eea665c-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact candidate and first owner push
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*a):
+              return subprocess.check_output(["git",*a],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Overlay source HOLD")
+          base="3eea665c655660d6c74a79af6d5d5e3cef779a5a"
+          branch="refs/heads/qual/surface-overlay-tile-3eea665c-v1"
+          repo="tahadeab-ai/surface-defect-detection-unet"
+          workflow=".github/workflows/overlay-tile-qualification.yml"
+          allowed={"src/inference.py":"M","tests/test_demo_presentation.py":"M","tests/test_overlay_tiles.py":"A",".github/workflows/overlay-tile-qualification.yml":"A"}
+          before={"app/app.py":"0b701fa948574100183014b82612116f856ed642","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc"}
+          after={"app/app.py":"0b701fa948574100183014b82612116f856ed642","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","src/inference.py":"40146937abc4c96e29ce2c200bfe64d794908a49","tests/test_demo_presentation.py":"01cfb11627afbace412889b172db0f998f0ea941","tests/test_overlay_tiles.py":"aab3c89c7cf5b8aeeecd640015aecaab44176aa9"}
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==head+" "+base)
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("ref")==branch and
+               event.get("created") is True and event.get("deleted") is False and
+               event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_EVENT_NAME"]=="push" and
+               os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]==repo and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==repo+"/"+workflow+"@"+branch)
+          need(len(allowed)==4 and len(before)==13 and len(after)==14)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==
+               sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,"--",path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and
+                   git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain","--untracked-files=all"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or p.startswith(("checkpoints/","data/raw/","data/processed/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("checkpoints").is_symlink() and not Path("data").exists() and not Path("data").is_symlink())
+          print("SURFACE_OVERLAY_EXACT_SOURCE_PASS before=13 after=14 delta=4")
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Exact minimal CPU-only wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(realpath -e "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          test "$(stat -c %u "$RUNNER_TEMP")" = "$(id -u)"
+          work="$RUNNER_TEMP/surface-overlay-tile"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          "$py" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --disable-pip-version-check numpy==1.26.4 opencv-python-headless==4.10.0.84 pytest==8.3.5
+          "$py" -m pip --isolated check
+          "$py" -B -I - <<'PY'
+          import importlib.util,sys
+          from importlib.metadata import version
+          import cv2,numpy,pytest
+          assert sys.version_info[:2]==(3,11)
+          assert version("opencv-python-headless")=="4.10.0.84" and cv2.__version__=="4.10.0"
+          assert numpy.__version__=="1.26.4" and pytest.__version__=="8.3.5"
+          assert all(importlib.util.find_spec(x) is None for x in ("torch","gradio","albumentations","segmentation_models_pytorch"))
+          print("SURFACE_OVERLAY_CPU_TOOLCHAIN_PASS numpy=1.26.4 opencv=4.10.0.84 pytest=8.3.5 NO_MODEL_RUNTIME")
+          PY
+      - name: Actual 37 synthetic tests in isolated nonroot offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-overlay-tile"
+          py="$work/venv/bin/python"
+          uid="$(id -u)"
+          gid="$(id -g)"
+          old_ns="$(readlink /proc/self/ns/net)"
+          test "$uid" -gt 0
+          test "$(stat -c %u "$work")" = "$uid"
+          test "$(stat -c %a "$work")" = 700
+          mkdir -m 700 "$work/home"
+          test ! -e "$work/tests.xml"
+          test ! -L "$work/tests.xml"
+          test ! -e "$work/private-console.log"
+          test ! -L "$work/private-console.log"
+          test ! -e "$work/offline-proof.py"
+          test ! -L "$work/offline-proof.py"
+          (set -C; cat >"$work/offline-proof.py" <<'PY'
+          import json,os,subprocess,sys
+          from pathlib import Path
+          uid,gid,old=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+          assert os.getresuid()==(uid,uid,uid) and uid>0 and os.getresgid()==(gid,gid,gid) and os.getgroups()==[]
+          assert os.readlink("/proc/self/ns/net")!=old
+          status=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+          assert all(int(status[k].strip(),16)==0 for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
+          assert status["NoNewPrivs"].strip()=="1"
+          def ip(*a):
+              p=subprocess.run(["/usr/sbin/ip","-j",*a],check=True,capture_output=True,timeout=5)
+              assert not p.stderr
+              return json.loads(p.stdout)
+          links=ip("link","show")
+          assert len(links)==1 and links[0]["ifname"]=="lo" and "LOOPBACK" in links[0]["flags"] and "UP" not in links[0]["flags"]
+          assert ip("-4","route","show","table","all")==[] and ip("-6","route","show","table","all")==[]
+          from importlib.metadata import version
+          import importlib.util
+          assert sys.version_info[:2]==(3,11)
+          assert version("numpy")=="1.26.4" and version("opencv-python-headless")=="4.10.0.84" and version("pytest")=="8.3.5"
+          assert all(importlib.util.find_spec(x) is None for x in ("torch","gradio","albumentations","segmentation_models_pytorch"))
+          print("SURFACE_OVERLAY_OFFLINE_NONROOT_PASS",flush=True)
+          PY
+          )
+          set +e
+          (
+            set -euo pipefail
+            set -C
+            ulimit -f 2048
+            /usr/bin/timeout --signal=TERM --kill-after=10s 150s /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 /usr/bin/unshare --net --pid --fork --kill-child=SIGKILL --mount-proc /usr/bin/setpriv --reuid "$uid" --regid "$gid" --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs /usr/bin/env -i PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/home" LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 HF_HUB_OFFLINE=1 GRADIO_ANALYTICS_ENABLED=False /bin/bash -eu -c '
+              cd "$3"
+              "$1" -B -I "$2/offline-proof.py" "$4" "$5" "$6"
+              exec "$1" -B -m pytest -q -p no:cacheprovider tests/test_overlay_tiles.py tests/test_demo_presentation.py --junitxml="$2/tests.xml"
+            ' bash "$py" "$work" "$GITHUB_WORKSPACE" "$uid" "$gid" "$old_ns" >"$work/private-console.log" 2>&1
+          )
+          rc=$?
+          set -e
+          "$py" -B -I - "$work" "$rc" <<'PY'
+          import os,stat,sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          work=Path(sys.argv[1]); rc=int(sys.argv[2])
+          def data(p,cap):
+              st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_nlink==1 and 0<st.st_size<=cap
+              with p.open("rb") as f: b=f.read(cap+1)
+              assert len(b)==st.st_size
+              return b
+          if rc!=0:
+              print("SURFACE_OVERLAY_OWNED_TEST_PROCESS_HOLD")
+              raise SystemExit(1)
+          console=data(work/"private-console.log",1048576)
+          assert console.splitlines().count(b"SURFACE_OVERLAY_OFFLINE_NONROOT_PASS")==1
+          expected={"tests.test_demo_presentation":["test_model_unavailable_has_no_prediction_or_inference","test_ready_empty_input_has_explicit_guidance_and_no_inference","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[not RGB]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image1]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image2]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image3]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image4]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image5]","test_invalid_snapshot_settings_refuse_inference[nan-15]","test_invalid_snapshot_settings_refuse_inference[inf-15]","test_invalid_snapshot_settings_refuse_inference[-0.1-15]","test_invalid_snapshot_settings_refuse_inference[1.1-15]","test_invalid_snapshot_settings_refuse_inference[0.5-1.25]","test_invalid_snapshot_settings_refuse_inference[0.5--1]","test_invalid_snapshot_settings_refuse_inference[0.5-inf]","test_model_result_is_neutral_and_bound_to_original_snapshot[False]","test_model_result_is_neutral_and_bound_to_original_snapshot[True]","test_failure_clears_previous_snapshot_and_hides_exception[no-result]","test_failure_clears_previous_snapshot_and_hides_exception[exception]","test_source_has_one_explicit_event_and_no_automatic_inference","test_source_overlay_no_longer_paints_quality_verdict_on_image"],"tests.test_overlay_tiles":["test_bitwise_legacy_overlay_and_immutable_inputs[shape0-contiguous-empty]","test_bitwise_legacy_overlay_and_immutable_inputs[shape1-contiguous-full]","test_bitwise_legacy_overlay_and_immutable_inputs[shape2-contiguous-random]","test_bitwise_legacy_overlay_and_immutable_inputs[shape3-contiguous-full]","test_bitwise_legacy_overlay_and_immutable_inputs[shape4-contiguous-boundary]","test_bitwise_legacy_overlay_and_immutable_inputs[shape5-contiguous-empty]","test_bitwise_legacy_overlay_and_immutable_inputs[shape6-contiguous-full]","test_bitwise_legacy_overlay_and_immutable_inputs[shape7-contiguous-random]","test_bitwise_legacy_overlay_and_immutable_inputs[shape8-padded-boundary]","test_bitwise_legacy_overlay_and_immutable_inputs[shape9-reversed-random]","test_bitwise_legacy_overlay_and_immutable_inputs[shape10-channel_stride-nonzero]","test_opencv_rounding_all_channel_byte_values_across_tiles[False]","test_opencv_rounding_all_channel_byte_values_across_tiles[True]","test_explicit_tile_scratch_dimensions_and_empty_skip[empty-0]","test_explicit_tile_scratch_dimensions_and_empty_skip[sparse-2]","test_explicit_tile_scratch_dimensions_and_empty_skip[full-12]"]}
+          need={(cls,name) for cls,names in expected.items() for name in names}
+          assert len(need)==37 and len(expected["tests.test_overlay_tiles"])==16 and len(expected["tests.test_demo_presentation"])==21
+          root=ET.fromstring(data(work/"tests.xml",262144))
+          if root.tag=="testsuites":
+              assert len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          else:
+              assert root.tag=="testsuite"
+              suite=root
+          assert int(suite.attrib["tests"])==37
+          assert all(int(suite.attrib.get(k,-1))==0 for k in ("failures","errors","skipped"))
+          cases=list(suite)
+          assert all(c.tag=="testcase" and len(c)==0 for c in cases)
+          identities=[(c.attrib.get("classname"),c.attrib.get("name")) for c in cases]
+          assert len(identities)==len(set(identities))==37 and set(identities)==need
+          print("SURFACE_OVERLAY_OFFLINE_NONROOT_RECEIPT_PASS")
+          for cls,names in expected.items():
+              for name in names: print("SURFACE_OVERLAY_CASE_PASS "+cls+"::"+name)
+          print("SURFACE_OVERLAY_ACTUAL_PASS overlay=16 presentation=21")
+          print("SURFACE_OVERLAY_EXPLICIT_TILE_BUFFERS_PASS edge=256 bytes=458752 NO_PROCESS_RSS_OR_SPEED_CLAIM")
+          print("SURFACE_OVERLAY_OWNED_NAMESPACE_EXIT_PASS NO_MODEL_NO_ARTIFACT")
+          PY
+      - name: Final source and no model or data
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*a):
+              return subprocess.check_output(["git",*a],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Overlay source HOLD")
+          base="3eea665c655660d6c74a79af6d5d5e3cef779a5a"
+          branch="refs/heads/qual/surface-overlay-tile-3eea665c-v1"
+          repo="tahadeab-ai/surface-defect-detection-unet"
+          workflow=".github/workflows/overlay-tile-qualification.yml"
+          allowed={"src/inference.py":"M","tests/test_demo_presentation.py":"M","tests/test_overlay_tiles.py":"A",".github/workflows/overlay-tile-qualification.yml":"A"}
+          before={"app/app.py":"0b701fa948574100183014b82612116f856ed642","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc"}
+          after={"app/app.py":"0b701fa948574100183014b82612116f856ed642","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634","src/inference.py":"40146937abc4c96e29ce2c200bfe64d794908a49","tests/test_demo_presentation.py":"01cfb11627afbace412889b172db0f998f0ea941","tests/test_overlay_tiles.py":"aab3c89c7cf5b8aeeecd640015aecaab44176aa9"}
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==head+" "+base)
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("ref")==branch and
+               event.get("created") is True and event.get("deleted") is False and
+               event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_EVENT_NAME"]=="push" and
+               os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]==repo and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==repo+"/"+workflow+"@"+branch)
+          need(len(allowed)==4 and len(before)==13 and len(after)==14)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==
+               sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,"--",path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and
+                   git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain","--untracked-files=all"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx")) or p.startswith(("checkpoints/","data/raw/","data/processed/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("checkpoints").is_symlink() and not Path("data").exists() and not Path("data").is_symlink())
+          print("SURFACE_OVERLAY_EXACT_SOURCE_PASS before=13 after=14 delta=4")
+          PY
+          echo SURFACE_OVERLAY_FINAL_SOURCE_AND_NO_CHECKPOINT_PASS

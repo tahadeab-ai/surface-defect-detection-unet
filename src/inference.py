@@ -35,6 +35,34 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 
+# Fixed tile size bounds explicit blend temporaries independently of image size.
+_OVERLAY_TILE_EDGE = 256
+
+
+def _blend_defect_overlay(image: np.ndarray, filtered_mask: np.ndarray) -> np.ndarray:
+    """Preserve the original RGB tint and rounding without full-image scratch."""
+    overlay = image.copy()
+    height, width = filtered_mask.shape
+    for y in range(0, height, _OVERLAY_TILE_EDGE):
+        for x in range(0, width, _OVERLAY_TILE_EDGE):
+            rows = slice(y, min(y + _OVERLAY_TILE_EDGE, height))
+            cols = slice(x, min(x + _OVERLAY_TILE_EDGE, width))
+            # One Boolean per pixel, broadcast over RGB only when copying.
+            selected = filtered_mask[rows, cols] != 0
+            if not selected.any():
+                del selected
+                continue
+            tile = image[rows, cols]
+            red_tint = np.empty(tile.shape, dtype=image.dtype)
+            red_tint[:] = (255, 30, 30)
+            alpha = 0.45
+            blended = cv2.addWeighted(tile, 1 - alpha, red_tint, alpha, 0)
+            np.copyto(overlay[rows, cols], blended, where=selected[:, :, None])
+            # Do not retain prior tile scratch while allocating the next tile.
+            del blended, red_tint, selected
+    return overlay
+
+
 class DefectSegmenter:
     """Prototype inference engine for industrial surface defect segmentation."""
 
@@ -190,14 +218,7 @@ class DefectSegmenter:
         defect_count = len(valid_contours)
 
         # 5. Generate Semi-Transparent Overlay with Crisp Contours
-        overlay = image_input.copy()
-        red_tint = np.zeros_like(image_input)
-        red_tint[:, :] = (255, 30, 30)  # RGB Red
-
-        # Mask blending
-        mask_3ch = np.repeat(filtered_mask[:, :, np.newaxis], 3, axis=2).astype(bool)
-        alpha = 0.45
-        overlay[mask_3ch] = cv2.addWeighted(image_input, 1 - alpha, red_tint, alpha, 0)[mask_3ch]
+        overlay = _blend_defect_overlay(image_input, filtered_mask)
 
         # Draw bright yellow/cyan boundary contour lines
         cv2.drawContours(overlay, valid_contours, -1, (255, 235, 20), 2)
