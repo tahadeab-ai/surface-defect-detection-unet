@@ -31,7 +31,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
           python -c 'import torch; assert torch.__version__.split("+")[0] == "2.7.1" and torch.version.cuda is None'
-          python -m pytest -q -p no:cacheprovider tests/test_checkpoint_loading.py --junitxml="$RUNNER_TEMP/checkpoint-tests.xml"
+          python -m pytest -q -p no:cacheprovider tests/test_checkpoint_loading.py tests/test_checkpoint_publication.py --junitxml="$RUNNER_TEMP/checkpoint-tests.xml"
       - name: Verify exact test totals and unchanged tracked source
         run: |
           python - <<'PY'
@@ -42,7 +42,7 @@ jobs:
           reports = {
               "source-tests.xml": {"tests.test_security": 6, "tests.test_inference_admission": 42,
                                    "tests.test_demo_presentation": 21, "tests.test_overlay_tiles": 16},
-              "checkpoint-tests.xml": {"tests.test_checkpoint_loading": 43},
+              "checkpoint-tests.xml": {"tests.test_checkpoint_loading": 43, "tests.test_checkpoint_publication": 16},
           }
           for name, groups in reports.items():
               expected = sum(groups.values())
