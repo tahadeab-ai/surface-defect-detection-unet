@@ -11,7 +11,7 @@ import json
 import logging
 import os
 import time
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Tuple
 
 import numpy as np
 import torch
@@ -28,6 +28,7 @@ from src.dataset import (
     prepare_dataset_splits,
 )
 from src.losses import get_loss_function
+from src.metrics import FOREGROUND_METRIC_VERSION, ForegroundConfusion
 from src.model import build_unet_model, count_parameters
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -40,7 +41,9 @@ def compute_batch_metrics(
     threshold: float = 0.5,
     eps: float = 1e-7,
 ) -> Tuple[float, float, float, float]:
-    """Compute IoU (Jaccard), Dice (F1), Precision, and Recall on foreground defect pixels.
+    """Legacy smoothed per-batch metric retained for compatibility and smoke tests.
+
+    Do not average these scores across batches for evaluation; use ForegroundConfusion.
 
     Args:
         logits: Raw logits tensor of shape (B, 1, H, W).
@@ -92,12 +95,12 @@ def train_one_epoch(
         use_amp: Whether to enable AMP autocasting.
 
     Returns:
-        Tuple[float, float, float]: (avg_loss, avg_iou, avg_dice).
+        Tuple[float, float, float]: (avg_loss, pixel_micro_iou, pixel_micro_dice).
     """
     model.train()
     running_loss = 0.0
-    running_iou = 0.0
-    running_dice = 0.0
+    confusion = ForegroundConfusion()
+    num_batches = 0
 
     pbar = tqdm(loader, desc="Training Batch", leave=False)
     for batch in pbar:
@@ -110,6 +113,10 @@ def train_one_epoch(
             logits = model(images)
             loss = criterion(logits, masks)
 
+        batch_confusion = ForegroundConfusion.from_logits(logits.detach(), masks)
+        batch_iou, batch_dice, _, _ = batch_confusion.scores()
+        confusion += batch_confusion
+
         if use_amp and device.type == "cuda":
             scaler.scale(loss).backward()
             scaler.step(optimizer)
@@ -118,11 +125,8 @@ def train_one_epoch(
             loss.backward()
             optimizer.step()
 
-        batch_iou, batch_dice, _, _ = compute_batch_metrics(logits.detach(), masks)
-
         running_loss += loss.item()
-        running_iou += batch_iou
-        running_dice += batch_dice
+        num_batches += 1
 
         pbar.set_postfix({
             "loss": f"{loss.item():.4f}",
@@ -130,12 +134,8 @@ def train_one_epoch(
             "dice": f"{batch_dice:.4f}",
         })
 
-    num_batches = max(len(loader), 1)
-    return (
-        running_loss / num_batches,
-        running_iou / num_batches,
-        running_dice / num_batches,
-    )
+    iou, dice, _, _ = confusion.scores()
+    return running_loss / num_batches, iou, dice
 
 
 @torch.no_grad()
@@ -156,14 +156,13 @@ def validate(
         use_amp: Whether to use AMP during evaluation.
 
     Returns:
-        Tuple[float, float, float, float, float]: (avg_loss, avg_iou, avg_dice, precision, recall).
+        Tuple[float, float, float, float, float]: (avg_loss, pixel_micro_iou,
+        pixel_micro_dice, pixel_micro_precision, pixel_micro_recall).
     """
     model.eval()
     running_loss = 0.0
-    running_iou = 0.0
-    running_dice = 0.0
-    running_prec = 0.0
-    running_rec = 0.0
+    confusion = ForegroundConfusion()
+    num_batches = 0
 
     for batch in loader:
         images = batch["image"].to(device, non_blocking=True)
@@ -173,22 +172,12 @@ def validate(
             logits = model(images)
             loss = criterion(logits, masks)
 
-        iou, dice, prec, rec = compute_batch_metrics(logits, masks)
-
+        confusion += ForegroundConfusion.from_logits(logits, masks)
         running_loss += loss.item()
-        running_iou += iou
-        running_dice += dice
-        running_prec += prec
-        running_rec += rec
+        num_batches += 1
 
-    num_batches = max(len(loader), 1)
-    return (
-        running_loss / num_batches,
-        running_iou / num_batches,
-        running_dice / num_batches,
-        running_prec / num_batches,
-        running_rec / num_batches,
-    )
+    iou, dice, prec, rec = confusion.scores()
+    return running_loss / num_batches, iou, dice, prec, rec
 
 
 def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
@@ -295,7 +284,8 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
     best_ckpt_path = os.path.join(ckpt_dir, ckpt_name)
 
     best_val_dice = -1.0
-    history: Dict[str, List[float]] = {
+    history: Dict[str, Any] = {
+        "foreground_metric_version": FOREGROUND_METRIC_VERSION,
         "train_loss": [],
         "val_loss": [],
         "train_iou": [],
@@ -306,7 +296,7 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
     }
 
     # 6. Training Loop
-    logger.info("Starting training loop for %d epochs...", epochs)
+    logger.info("Starting training loop for %d epochs (metrics: %s)...", epochs, FOREGROUND_METRIC_VERSION)
     start_time = time.time()
 
     for epoch in range(1, epochs + 1):
@@ -349,6 +339,7 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
                 "best_val_dice": best_val_dice,
+                "foreground_metric_version": FOREGROUND_METRIC_VERSION,
                 "val_iou": val_iou,
                 "config": config,
             }, best_ckpt_path)
@@ -375,7 +366,24 @@ def run_synthetic_smoke() -> None:
     with TemporaryDirectory(prefix="unet-smoke-") as work_dir:
         root = Path(work_dir)
         raw_dir = root / "raw"
-        raw_dir.mkdir()
+        # Explicit synthetic smoke only: the temporary directory is never
+        # reused as real training input or written into a checkpoint directory.
+        import cv2
+
+        (raw_dir / "images").mkdir(parents=True)
+        (raw_dir / "masks").mkdir()
+        rng = np.random.RandomState(42)
+        for i in range(16):
+            image = rng.randint(100, 180, size=(64, 96, 3)).astype(np.uint8)
+            mask = np.zeros((64, 96), dtype=np.uint8)
+            x, y = 8 + i % 8, 12 + i % 4
+            mask[y:y + 24, x:x + 32] = 255
+            image[mask != 0] = 40
+            name = f"smoke_{i:04d}.png"
+            if not cv2.imwrite(str(raw_dir / "images" / name), image):
+                raise RuntimeError("Unable to write synthetic smoke image.")
+            if not cv2.imwrite(str(raw_dir / "masks" / name), mask):
+                raise RuntimeError("Unable to write synthetic smoke mask.")
         splits = prepare_dataset_splits(str(raw_dir), str(root / "processed"), seed=42)
         images, masks = splits["val"]
         dataset = SurfaceDefectDataset(
