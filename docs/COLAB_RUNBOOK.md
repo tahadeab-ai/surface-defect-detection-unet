@@ -3,7 +3,7 @@
 > **Document Type:** Manual Execution Guide  
 > **Target Environment:** Google Colab (Standard GPU runtime — NVIDIA T4)  
 > **Repository:** `https://github.com/tahadeab-ai/surface-defect-detection-unet.git`  
-> **Objective:** Step-by-step manual execution of dataset acquisition, rasterization, baseline vs. production U-Net training, metric calculation, asset generation, Gradio launch, and GitHub release upload.
+> **Objective:** Manual steps for obtaining and validating pre-existing image/pixel-mask pairs, baseline vs. production U-Net training, metric calculation, and a local Gradio preview. Benchmark artifact generation and release publication remain on hold.
 
 ---
 
@@ -131,7 +131,7 @@ else:
 ---
 
 ## Cell 5 — Download Real Industrial Segmentation Dataset
-Download the Severstal Steel Defect Detection dataset (contains genuine RLE-encoded pixel masks) or NEU-Seg benchmark dataset.
+Obtain a dataset with documented provenance and existing one-to-one binary pixel-mask files. The historical download example below is not an admission guarantee: an archive containing only RLE or XML annotations is not directly compatible with the current split utility. Verify the paired layout and pixel masks before proceeding; this guide does not automatically rasterize or create missing labels.
 
 ```python
 import os
@@ -185,8 +185,8 @@ Inspect the defined classes and functions in `src/dataset.py` to ensure interfac
 
 ---
 
-## Cell 7 — Prepare and Rasterize Paired Images & Ground-Truth Masks
-Run the dataset split and mask rasterization utility from `src/dataset.py` to generate paired manifests in `data/processed/`.
+## Cell 7 — Validate Paired Images & Pixel Masks and Prepare Splits
+Run the dataset split utility from `src/dataset.py` against existing one-to-one image and binary pixel-mask files. Every pair is validated before splitting; missing, ambiguous, or unsupported labels are rejected. The function returns deterministic path lists in memory. The `output_dir` argument is retained for compatibility and must be outside the raw tree; no masks, files, or manifests are created in `data/processed/`. See [Dataset contract](DATASET_CONTRACT.md) for the supported layouts.
 
 ```python
 import sys
@@ -407,70 +407,25 @@ print("=" * 50)
 
 ---
 
-## Cell 12 — Regenerate Visual Artifacts from Real Trained Model
-Inspect `generate_visual_artifacts` signature and execute it to save genuine artifacts into `assets/`.
+## Cell 12 — Benchmark Artifact Generation (Unavailable)
 
-```python
-import inspect
-import json
-from src.inference import DefectSegmenter, generate_visual_artifacts
-
-print("generate_visual_artifacts signature:", inspect.signature(generate_visual_artifacts))
-
-with open("checkpoints/training_history.json", "r") as f:
-    real_history = json.load(f)
-
-segmenter = DefectSegmenter(
-    checkpoint_path="checkpoints/best_unet_resnet34.pth",
-    encoder_name="resnet34",
-    threshold=0.50,
-)
-
-test_pairs = list(zip(splits["test"][0], splits["test"][1]))
-
-generated_files = generate_visual_artifacts(
-    history=real_history,
-    segmenter=segmenter,
-    sample_pairs=test_pairs,
-    assets_dir="assets",
-)
-
-print("\nReal visual artifacts generated successfully:")
-for name, pth in generated_files.items():
-    print(f" - {name}: {pth}")
-
-!ls -lh assets/
-```
-
-- **Expected output:**
-  ```text
-  generate_visual_artifacts signature: (history=None, segmenter=None, sample_pairs=None, assets_dir='assets')
-  Real visual artifacts generated successfully:
-   - training_curves: assets/training_curves.png
-   - pixel_confusion_matrix: assets/pixel_confusion_matrix.png
-   - pr_curve: assets/pr_curve.png
-   - prediction_grid: assets/prediction_grid.png
-  ```
-- **If this fails, try:**
-  ```bash
-  !python -c "import matplotlib; print(matplotlib.__version__)"
-  ```
+The previous artifact generator is disabled. It generated synthetic predictions and hardcoded evaluation values rather than measuring the supplied checkpoint and test pairs. Do not regenerate or publish the archived figures as measured results. A provenance-bound evaluator and independent qualification are required first.
 
 ---
 
 ## Cell 13 — Launch Interactive Gradio UI
-Launch the interactive Gradio inspection interface with a public temporary link (`share=True`).
+Launch a local-only research preview of the Gradio inspection interface. A missing or rejected checkpoint leaves analysis disabled. Keep sharing disabled; a hosted Colab VM may not expose its loopback address directly to your browser. Use a local environment for an accessible private preview rather than opening a public link.
 
 ```python
 from app.app import demo
 
-demo.launch(share=True, debug=False)
+demo.launch(server_name="127.0.0.1", share=False, show_error=False, debug=False)
 ```
 
 - **Expected output:**
   ```text
   Running on local URL:  http://127.0.0.1:7860
-  Running on public URL: https://<random-subdomain>.gradio.live
+  No public sharing link is created.
   ```
 - **If this fails, try:**
   ```bash
@@ -484,6 +439,7 @@ Verify that `checkpoints/best_unet_resnet34.pth` and `checkpoints/training_histo
 
 ```python
 import os
+import json
 
 pth_path = "checkpoints/best_unet_resnet34.pth"
 json_path = "checkpoints/training_history.json"
@@ -501,7 +457,7 @@ print(f"Recorded epochs in history: {len(hist.get('train_loss', []))}")
 
 - **Expected output:**
   ```text
-  Model Checkpoint Size: ~90-100 MB (real ResNet-34 U-Net weights)
+  Model Checkpoint Size: <actual local file size in MiB>
   Recorded epochs in history: 30
   ```
 - **If this fails, try:**
@@ -511,76 +467,12 @@ print(f"Recorded epochs in history: {len(hist.get('train_loss', []))}")
 
 ---
 
-## Cell 15 — Publish Real Trained Model to NEW GitHub Release `v1.1.0`
-Using your GitHub Personal Access Token (`GH_TOKEN`), publish the genuine model weights and evaluation plots to a new release (`v1.1.0`). **Do not reuse `v1.0.0`.**
+## Cell 15 — Release Publication (On Hold)
 
-```python
-from google.colab import userdata
-
-# Store GH_TOKEN in Google Colab Secrets (the key icon on the left sidebar)
-try:
-    gh_token = userdata.get('GH_TOKEN')
-    os.environ['GH_TOKEN'] = gh_token
-    print("GH_TOKEN loaded from Colab Secrets.")
-except Exception:
-    import getpass
-    gh_token = getpass.getpass("Enter your GitHub Personal Access Token (GH_TOKEN): ")
-    os.environ['GH_TOKEN'] = gh_token
-
-!gh auth status
-
-!gh release create v1.1.0 \
-  checkpoints/best_unet_resnet34.pth \
-  checkpoints/training_history.json \
-  configs/config.yaml \
-  assets/prediction_grid.png \
-  assets/training_curves.png \
-  assets/pixel_confusion_matrix.png \
-  assets/pr_curve.png \
-  --title "v1.1.0 — Real Trained ResNet-34 U-Net Weights & Benchmarks" \
-  --notes "Genuine trained weights and real test benchmarks executed on Google Colab NVIDIA T4 GPU."
-
-!gh release list
-```
-
-- **Expected output:**
-  ```text
-  Logged in to github.com as <username>
-  https://github.com/tahadeab-ai/surface-defect-detection-unet/releases/tag/v1.1.0
-  v1.1.0 ...
-  ```
-- **If this fails, try:**
-  ```bash
-  !echo $GH_TOKEN | gh auth login --with-token
-  ```
+Do not publish weights, metrics or archived figures from this runbook until the dataset and checkpoint provenance, exact held-out evaluation, artifact integrity, and release review have been independently verified. The previous release remains unchanged.
 
 ---
 
-## Cell 16 — Commit Measured Metrics & Assets Back to GitHub
-Update `README.md` with the real measured IoU, Dice, and Latency numbers, replace placeholder figures, and push the final commit back to GitHub.
+## Cell 16 — Benchmark Publication (On Hold)
 
-```python
-!git config --global user.email "tahadeab.ai@gmail.com"
-!git config --global user.name "tahadeab-ai"
-
-# Update remote URL with token for authenticated push
-!git remote set-url origin https://x-access-token:${GH_TOKEN}@github.com/tahadeab-ai/surface-defect-detection-unet.git
-
-# Stage newly generated genuine assets
-!git add assets/prediction_grid.png assets/training_curves.png assets/pixel_confusion_matrix.png assets/pr_curve.png
-!git commit -m "feat(benchmark): publish real trained metrics and visual evaluation artifacts"
-!git push origin main
-
-!git log --oneline -3
-```
-
-- **Expected output:**
-  ```text
-  [main abc1234] feat(benchmark): publish real trained metrics and visual evaluation artifacts
-  To https://github.com/tahadeab-ai/surface-defect-detection-unet.git
-     ... -> main
-  ```
-- **If this fails, try:**
-  ```bash
-  !git status
-  ```
+Do not commit or push benchmark claims from synthetic examples or archived plots. Once an actual measured evaluator is qualified, record the exact model, dataset and split, configuration, dependency versions, metrics and generated artifact hashes together. Review the results and publish only the approved verified evidence.

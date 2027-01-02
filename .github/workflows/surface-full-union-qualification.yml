@@ -1,0 +1,294 @@
+name: Combined Surface source and CPU synthetic qualification
+
+on:
+  push:
+    branches: ['qual/surface-full-union-2f7367a-v2']
+    paths: ['.github/workflows/surface-full-union-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  metrics:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-full-union-2f7367a-v2' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: surface-full-union-2f7367a-v2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact direct candidate and first owner push
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import os,json,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          base="2f7367a3d2e3c06d708f45f5f2ae46e31e1685f4"
+          branch="refs/heads/qual/surface-full-union-2f7367a-v2"
+          workflow=".github/workflows/surface-full-union-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          assert head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}"
+          assert event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch
+          assert event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713
+          assert os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          assert os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/surface-defect-detection-unet/"+workflow+"@"+branch
+          allowed={".github/workflows/inference-tests.yml":"A","README.md":"M","app/app.py":"M","docs/COLAB_RUNBOOK.md":"M","notebooks/defect_segmentation_colab.ipynb":"M","src/inference.py":"M","src/model.py":"M","tests/test_checkpoint_loading.py":"A","tests/test_inference_admission.py":"A","docs/DEMO_UI_CONTRACT.md":"A","requirements.txt":"M","tests/test_demo_presentation.py":"A",".github/workflows/dataset-integrity.yml":"A","docs/DATASET_CONTRACT.md":"A","docs/FOREGROUND_METRICS.md":"A","src/dataset.py":"M","src/metrics.py":"A","src/train.py":"M","tests/test_dataset_integrity.py":"A","tests/test_foreground_metrics.py":"A",".github/workflows/surface-full-union-qualification.yml":"A"}
+          before={"README.md":"b649d3f74244f2fc62f05e2e1303046a1f8e586c","app/app.py":"d37db2b921d649d0514e05a8d9c2c0c59df2301a","docs/COLAB_RUNBOOK.md":"a70630650ce688ec098f6fa61cd9fc755bb0211d","notebooks/defect_segmentation_colab.ipynb":"e8c4f847e89019586f2930d90fec6092ac70028c","src/inference.py":"ef4ee6edb36b0da772d8625b09471fee3b85574b","src/model.py":"9cdacd9015dff2ee1f93f8df14fd8069771d756a","requirements.txt":"73a02f5aad4d036229ee307fa71c90ff52841d53","src/dataset.py":"a49b5e1aa6ab0e49f43be71b9ffdc0bd7ddf9519","src/train.py":"7e8165aca6e029fef08893f1cdf21e77b60880ff",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941","docs/DEVELOPMENT_ROADMAP.md":"a2b73e8b32616eb1fcf06357164579178e0277ff","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","LICENSE":"92e9ea86095252a9ad1a70cee5acb0415e500db2"}
+          after={"README.md":"d5a165366f7add20767f7e59341cad94da93f7b5","app/app.py":"0b701fa948574100183014b82612116f856ed642","docs/COLAB_RUNBOOK.md":"298843ea847b90ff614b203f93adc5845c124d02","notebooks/defect_segmentation_colab.ipynb":"682a259cd6d695a79ee1fcde3df8fe0344e4a30d","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","src/train.py":"a768c4093680a98f5678cf04aa6ead3cc1c9bb19",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941","docs/DEVELOPMENT_ROADMAP.md":"a2b73e8b32616eb1fcf06357164579178e0277ff","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","LICENSE":"92e9ea86095252a9ad1a70cee5acb0415e500db2",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","docs/DEMO_UI_CONTRACT.md":"d3978d380610891709278e1088cd8254abe13a0a","tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc",".github/workflows/dataset-integrity.yml":"57b4270ac2600cca6da996333d3cc6c61ed05718","docs/DATASET_CONTRACT.md":"7f75631894941dee8a54aa69e0a4d17552266b0d","docs/FOREGROUND_METRICS.md":"f7f5bf7061ad80dac92645f4d7944514801e26c8","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","tests/test_dataset_integrity.py":"9150456c79fa316cbeca8d1d5f97ed78d2f2f7cd","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0"}
+          assert len(allowed)==21 and len(before)==18 and len(after)==29
+          assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items())
+          for name,state in allowed.items():
+              if state=="A": assert not git("ls-tree",base,name)
+          for name,digest in before.items(): assert git("rev-parse",base+":"+name)==digest
+          for name,digest in after.items():
+              assert stat.S_ISREG(Path(name).lstat().st_mode)
+              assert git("rev-parse","HEAD:"+name)==digest and git("hash-object","--no-filters",name)==digest
+          assert stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow)
+          assert not git("status","--porcelain","--untracked-files=all")
+          print("SURFACE_UNION_SOURCE_PASS delta=21 parent=18 post=29")
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11.18'
+      - name: Install exact previously verified CPU dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-full-union"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          cat > "$work/requirements.txt" <<'REQ'
+          pip==26.3.1
+          setuptools==84.2.1
+          iniconfig==2.3.1
+          numpy==1.26.4
+          opencv-python-headless==4.10.0.84
+          packaging==26.4
+          pluggy==1.7.0
+          pytest==8.3.5
+          markupsafe==3.0.3
+          filelock==4.6.1
+          fsspec==2026.9.0
+          jinja2==3.1.6
+          mpmath==1.3.0
+          networkx==3.6.1
+          sympy==1.14.0
+          typing-extensions==4.16.0
+          pyyaml==6.0.5
+          tqdm==4.70.2
+          REQ
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null             timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://pypi.org/simple --no-deps -r "$work/requirements.txt"
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null             timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu --no-deps 'torch==2.7.1+cpu'
+          "$py" -B -I - <<'PY'
+          import importlib.metadata as md, sys
+          expected={"pip":"26.3.1","setuptools":"84.2.1","iniconfig":"2.3.1","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","packaging":"26.4","pluggy":"1.7.0","pytest":"8.3.5","markupsafe":"3.0.3","filelock":"4.6.1","fsspec":"2026.9.0","jinja2":"3.1.6","mpmath":"1.3.0","networkx":"3.6.1","sympy":"1.14.0","typing-extensions":"4.16.0","pyyaml":"6.0.5","tqdm":"4.70.2","torch":"2.7.1+cpu"}
+          actual={d.metadata["Name"].lower().replace("_","-"):d.version for d in md.distributions()}
+          assert sys.version_info[:3]==(3,11,18) and actual==expected
+          PY
+          "$py" -m pip check
+      - name: Actual 196 unique source and CPU synthetic tests in owned offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-full-union"
+          py="$work/venv/bin/python"
+          test "$(id -u)" != 0
+          test ! -e "$work/offline-runner.sh"
+          test ! -L "$work/offline-runner.sh"
+          test ! -e "$work/report.xml"
+          test ! -L "$work/report.xml"
+          test ! -e "$work/pytest"
+          test ! -L "$work/pytest"
+          cat > "$work/offline-runner.sh" <<'BASH'
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test "$$" = 1
+          "$1" -B -I - "$3" "$4" "$5" "$6" "$7" <<'PY'
+          import json,os,re,socket,subprocess,sys
+          from pathlib import Path
+          original,owned,uid_text,gid_text,ip=sys.argv[1:]
+          uid,gid=int(uid_text),int(gid_text)
+          assert uid>0 and gid>0
+          assert os.getresuid()==(uid,uid,uid) and os.getresgid()==(gid,gid,gid)
+          assert os.getgroups()==[] and os.getppid()==1
+          assert re.fullmatch(r"net:\[[0-9]+\]",original) and re.fullmatch(r"net:\[[0-9]+\]",owned)
+          assert original!=owned and os.readlink("/proc/self/ns/net")==owned
+          fields={}
+          for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+              key,sep,value=line.partition(":")
+              if key in {"CapInh","CapPrm","CapEff","CapBnd","CapAmb","NoNewPrivs"}:
+                  assert sep and key not in fields
+                  fields[key]=value.strip()
+          assert set(fields)=={"CapInh","CapPrm","CapEff","CapBnd","CapAmb","NoNewPrivs"}
+          assert all(re.fullmatch(r"[0-9a-fA-F]{16}",fields[k]) and int(fields[k],16)==0
+                     for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
+          assert fields["NoNewPrivs"]=="1"
+          assert [name for _,name in socket.if_nameindex()]==["lo"]
+          assert Path(ip).is_absolute() and Path(ip).is_file()
+          links=json.loads(subprocess.check_output([ip,"-j","link","show"],timeout=5))
+          assert isinstance(links,list) and len(links)==1 and links[0]["ifname"]=="lo"
+          assert "LOOPBACK" in links[0]["flags"] and "UP" not in links[0]["flags"]
+          for family in ("-4","-6"):
+              assert subprocess.check_output([ip,family,"route","show","table","all"],timeout=5)==b""
+          print("SURFACE_UNION_DISTINCT_DOWN_LOOPBACK_NO_ROUTES_NO_CAPS_NNP_PASS")
+          import torch,numpy,cv2
+          assert torch.__version__=="2.7.1+cpu" and torch.version.cuda is None
+          assert numpy.__version__=="1.26.4" and cv2.__version__=="4.10.0"
+          print("SURFACE_UNION_OFFLINE_CPU_PASS")
+          PY
+          exec "$1" -B -m pytest -q -p no:cacheprovider -o junit_family=xunit2 -o junit_logging=no -o junit_log_passing_tests=false --basetemp="$2/pytest" --junitxml="$2/report.xml" tests/test_security.py tests/test_inference_admission.py tests/test_checkpoint_loading.py tests/test_dataset_integrity.py tests/test_foreground_metrics.py tests/test_demo_presentation.py
+          BASH
+          host_netns="$(readlink /proc/self/ns/net)"
+          [[ "$host_netns" =~ ^net:\[[0-9]+\]$ ]]
+          sudo --non-interactive timeout --signal=TERM --kill-after=10s 120s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc /bin/bash -c '
+              set -euo pipefail
+              owned="$(readlink /proc/self/ns/net)"
+              [[ "$owned" =~ ^net:\[[0-9]+\]$ && "$owned" != "$5" ]]
+              ip_bin="$(command -v ip)"
+              test -x "$ip_bin"
+              [[ "$ip_bin" == /* ]]
+              links="$("$ip_bin" -o link show)"
+              link_count="$(printf "%s\n" "$links" | wc -l)"
+              test "$link_count" = 1
+              printf "%s\n" "$links" | grep -Eq "^1: lo: <LOOPBACK>"
+              routes4="$("$ip_bin" -4 route show table all)"
+              routes6="$("$ip_bin" -6 route show table all)"
+              test -z "$routes4"
+              test -z "$routes6"
+              exec setpriv --reuid="$1" --regid="$2" --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs \
+                env -i PATH="/usr/bin:/bin" HOME="$3/home" TMPDIR="$3/tmp" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+                /bin/bash "$3/offline-runner.sh" "$4" "$3" "$5" "$owned" "$1" "$2" "$ip_bin"
+            ' -- "$(id -u)" "$(id -g)" "$work" "$py" "$host_netns"
+          printf '%s\n' 'SURFACE_UNION_OWNED_NAMESPACE_EXIT_PASS'
+      - name: Require exact bounded JUnit receipts and immutable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-full-union"
+          "$work/venv/bin/python" -B -I - "$work/report.xml" <<'PY'
+          import sys,stat,hashlib,json
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          p=Path(sys.argv[1])
+          st=p.lstat()
+          assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144
+          raw=p.read_bytes()
+          assert len(raw)==st.st_size and b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw
+          root=ET.fromstring(raw)
+          if root.tag=="testsuite":
+              suite=root
+          else:
+              assert root.tag=="testsuites" and len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          assert int(suite.attrib["tests"])==196
+          assert all(int(suite.attrib.get(key,-1))==0 for key in ("failures","errors","skipped"))
+          expected={"tests.test_checkpoint_loading":["test_missing_checkpoint_refused_before_build","test_corrupt_checkpoint_refused_before_build","test_non_state_dict_payload_refused_before_build[None]","test_non_state_dict_payload_refused_before_build[payload1]","test_non_state_dict_payload_refused_before_build[payload2]","test_non_state_dict_payload_refused_before_build[payload3]","test_named_encoder_without_smp_never_falls_back","test_actual_incompatible_state_dict_is_refused_by_strict_load","test_actual_compatible_state_dict_loads_exact_tensors_and_eval_state[False]","test_actual_compatible_state_dict_loads_exact_tensors_and_eval_state[True]","test_actual_nonfinite_checkpoint_rejected_before_build[nan]","test_actual_nonfinite_checkpoint_rejected_before_build[inf]","test_actual_nonfinite_checkpoint_rejected_before_build[-inf]","test_actual_non_tensor_checkpoint_state_refused_before_build","test_actual_dtype_conversion_is_refused_before_load_or_move[weight0]","test_actual_dtype_conversion_is_refused_before_load_or_move[weight1]","test_actual_dtype_conversion_is_refused_before_load_or_move[weight2]","test_actual_dtype_conversion_is_refused_before_load_or_move[weight3]","test_actual_key_mismatch_is_refused_before_load_or_move[False]","test_actual_key_mismatch_is_refused_before_load_or_move[True]","test_actual_post_load_nonfinite_buffer_rejected_before_device_move","test_named_factory_without_smp_never_silently_changes_architecture","test_actual_torch_decoding_stages_on_cpu_before_requested_device_move","test_actual_inference_rejects_wrong_or_nonfinite_logits[logits0]","test_actual_inference_rejects_wrong_or_nonfinite_logits[logits1]","test_actual_inference_rejects_wrong_or_nonfinite_logits[logits2]","test_actual_inference_rejects_wrong_or_nonfinite_logits[logits3]","test_actual_inference_rejects_invalid_threshold_before_model[nan]","test_actual_inference_rejects_invalid_threshold_before_model[inf]","test_actual_inference_rejects_invalid_threshold_before_model[-0.1]","test_actual_inference_rejects_invalid_threshold_before_model[1.1]","test_actual_inference_rejects_invalid_preprocessed_tensor[image_tensor0]","test_actual_inference_rejects_invalid_preprocessed_tensor[image_tensor1]","test_actual_inference_rejects_invalid_resized_probability_map[bad_map0]","test_actual_inference_rejects_invalid_resized_probability_map[bad_map1]","test_actual_inference_rejects_invalid_resized_probability_map[bad_map2]"],"tests.test_inference_admission":["test_missing_checkpoint_never_loads_or_creates_a_model[False]","test_missing_checkpoint_never_loads_or_creates_a_model[True]","test_checkpoint_loader_error_propagates_without_fallback","test_explicit_model_and_loaded_model_remain_distinct","test_application_rejects_failed_model_load_without_leaking_details[FileNotFoundError]","test_application_rejects_failed_model_load_without_leaking_details[RuntimeError]","test_application_rejects_failed_model_load_without_leaking_details[ValueError]","test_application_rejects_failed_model_load_without_leaking_details[ImportError]","test_application_rejects_failed_model_load_without_leaking_details[EOFError]","test_unavailable_model_returns_no_masks_metrics_or_verdict","test_inference_failure_clears_previous_outputs","test_loaded_segmenter_retains_existing_success_path_and_no_input_clears","test_initial_run_control_cannot_enable_without_model","test_invalid_settings_refuse_before_predict[nan-15-0.5]","test_invalid_settings_refuse_before_predict[inf-15-0.5]","test_invalid_settings_refuse_before_predict[-0.1-15-0.5]","test_invalid_settings_refuse_before_predict[1.1-15-0.5]","test_invalid_settings_refuse_before_predict[0.5-nan-0.5]","test_invalid_settings_refuse_before_predict[0.5-0.5-0.5]","test_invalid_settings_refuse_before_predict[0.5-15-nan]","test_invalid_settings_refuse_before_predict[0.5-15--1]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_area_pct-nan]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_area_pct-inf]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_area_pct--1]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[latency_ms-nan]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_count-True]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_count--1]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[overlay-invalid6]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[binary_mask-invalid7]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[binary_mask-invalid8]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[binary_mask-invalid9]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_area_pct-1.0]","test_malformed_outputs_cannot_report_pass_or_stale_metrics[defect_count-1]","test_benchmark_artifact_entry_cannot_create_or_overwrite_outputs[False]","test_benchmark_artifact_entry_cannot_create_or_overwrite_outputs[True]","test_module_entry_and_examples_do_not_claim_benchmark_generation","test_invalid_image_shape_dtype_or_empty_refused_before_predict[image0]","test_invalid_image_shape_dtype_or_empty_refused_before_predict[image1]","test_invalid_image_shape_dtype_or_empty_refused_before_predict[image2]","test_invalid_image_shape_dtype_or_empty_refused_before_predict[image3]"],"tests.test_demo_presentation":["test_model_unavailable_has_no_prediction_or_inference","test_ready_empty_input_has_explicit_guidance_and_no_inference","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[not RGB]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image1]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image2]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image3]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image4]","test_invalid_or_oversized_image_is_refused_before_snapshot_and_inference[image5]","test_invalid_snapshot_settings_refuse_inference[nan-15]","test_invalid_snapshot_settings_refuse_inference[inf-15]","test_invalid_snapshot_settings_refuse_inference[-0.1-15]","test_invalid_snapshot_settings_refuse_inference[1.1-15]","test_invalid_snapshot_settings_refuse_inference[0.5-1.25]","test_invalid_snapshot_settings_refuse_inference[0.5--1]","test_invalid_snapshot_settings_refuse_inference[0.5-inf]","test_model_result_is_neutral_and_bound_to_original_snapshot[False]","test_model_result_is_neutral_and_bound_to_original_snapshot[True]","test_failure_clears_previous_snapshot_and_hides_exception[no-result]","test_failure_clears_previous_snapshot_and_hides_exception[exception]","test_source_has_one_explicit_event_and_no_automatic_inference","test_source_overlay_no_longer_paints_quality_verdict_on_image"],"tests.test_dataset_integrity":["test_actual_complete_layout_and_local_deterministic_split[False]","test_actual_complete_layout_and_local_deterministic_split[True]","test_explicit_pair_order_kept_and_repeated_class_stem_disambiguated","test_exact_binary_png_encodings_preserve_foreground[0]","test_exact_binary_png_encodings_preserve_foreground[1]","test_exact_binary_png_encodings_preserve_foreground[255]","test_binary_bmp_mask_is_supported","test_real_preflight_rejects_missing_or_ambiguous_labels[missing]","test_real_preflight_rejects_missing_or_ambiguous_labels[orphan]","test_real_preflight_rejects_missing_or_ambiguous_labels[ambiguous_image]","test_real_preflight_rejects_missing_or_ambiguous_labels[ambiguous_mask]","test_real_preflight_rejects_missing_or_ambiguous_labels[xml_only]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[wrong_size]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[rgb]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[uint16]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[gray]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[mixed_binary]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[corrupt]","test_real_mask_preflight_and_loading_refuse_bad_pixel_data[disguised]","test_empty_raw_dataset_cannot_generate_fallback_or_output","test_unreadable_image_is_refused_before_split","test_training_missing_labels_and_unlabelled_mode_are_distinct","test_duplicate_explicit_paths_rejected","test_invalid_transformed_mask_refused","test_small_dataset_cannot_return_empty_validation_split","test_rle_malformed_runs_fail_closed[2]","test_rle_malformed_runs_fail_closed[0 1]","test_rle_malformed_runs_fail_closed[2 0]","test_rle_malformed_runs_fail_closed[5 3]","test_rle_malformed_runs_fail_closed[1 3 3 1]","test_rle_malformed_runs_fail_closed[x 2]","test_explicit_rle_empty_and_valid_column_major","test_weak_xml_utility_rejects_malformed_annotation[<annotation>]","test_weak_xml_utility_rejects_malformed_annotation[<annotation><size><width>12</width><height>7</height></size></annotation>]","test_weak_xml_utility_rejects_malformed_annotation[<annotation><size><width>12</width><height>8</height></size><object/></annotation>]","test_weak_xml_utility_rejects_malformed_annotation[<annotation><size><width>12</width><height>8</height></size><object><bndbox><xmin>0</xmin><ymin>1</ymin><xmax>3</xmax><ymax>2</ymax></bndbox></object></annotation>]","test_weak_xml_utility_requires_file_and_rasterizes_explicit_one_based_box","test_unsupported_annotation_candidate_never_silently_disappears[False-unused.gif]","test_unsupported_annotation_candidate_never_silently_disappears[False-unused.xml]","test_unsupported_annotation_candidate_never_silently_disappears[True-unused_mask.gif]","test_unsupported_annotation_candidate_never_silently_disappears[True-unused_mask.xml]","test_unsupported_annotation_candidate_never_silently_disappears[True-unused_mask.extra.png]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><objects><object><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox></object></objects>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><size><width>12</width><height>8</height></size>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><object><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox></object>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><object><bndbox><xmin>1</xmin><xmin>2</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox></object>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><width>12</width><height>8</height></size>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><source><database><object><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox></object></database></source>]","test_weak_xml_misplaced_and_duplicate_elements_are_refused[<size><width>12</width><height>8</height></size><object><bndbox><xmin>1</xmin><ymin>2</ymin><xmax>3</xmax><ymax>3</ymax></bndbox><name><bndbox/></name></object>]","test_weak_xml_explicit_empty_annotation_with_harmless_metadata","test_canonical_layout_rejects_legacy_mask_candidates_outside_masks[extra_mask.xml]","test_canonical_layout_rejects_legacy_mask_candidates_outside_masks[nested/extra_mask.gif]","test_canonical_layout_rejects_legacy_mask_candidates_outside_masks[images/class_0/extra_mask.xml]","test_canonical_layout_rejects_complete_mixed_flat_pair","test_canonical_images_cannot_use_reserved_legacy_mask_like_names","test_canonical_layout_ignores_non_mask_metadata_outside_masks"],"tests.test_foreground_metrics":["test_integer_confusion_strict_threshold_and_exact_ratios","test_actual_validation_partition_invariant_with_unequal_final_batch[1]","test_actual_validation_partition_invariant_with_unequal_final_batch[2]","test_actual_validation_partition_invariant_with_unequal_final_batch[3]","test_count_merge_order_and_background_only_extension","test_all_four_binary_confusion_cells_and_zero_denominators[8.0-1.0-expected0]","test_all_four_binary_confusion_cells_and_zero_denominators[8.0-0.0-expected1]","test_all_four_binary_confusion_cells_and_zero_denominators[-8.0-1.0-expected2]","test_all_four_binary_confusion_cells_and_zero_denominators[-8.0-0.0-expected3]","test_actual_validation_empty_loader_does_not_report_zero_or_success","test_zero_logit_boundary_and_noncontiguous_masks","test_nonfinite_logits_rejected[nan]","test_nonfinite_logits_rejected[inf]","test_nonfinite_logits_rejected[-inf]","test_nonbinary_targets_rejected[0.5]","test_nonbinary_targets_rejected[2.0]","test_nonbinary_targets_rejected[-1.0]","test_nonbinary_targets_rejected[nan]","test_nonbinary_targets_rejected[inf]","test_invalid_threshold_rejected[True]","test_invalid_threshold_rejected[0.5]","test_invalid_threshold_rejected[nan]","test_invalid_threshold_rejected[inf]","test_invalid_threshold_rejected[-0.1]","test_invalid_threshold_rejected[1.1]","test_incompatible_pixel_domains_rejected[channel]","test_incompatible_pixel_domains_rejected[shape]","test_incompatible_pixel_domains_rejected[rank]","test_incompatible_pixel_domains_rejected[empty]","test_incompatible_pixel_domains_rejected[nonfloat_logits]","test_incompatible_pixel_domains_rejected[complex_target]","test_invalid_manual_counts_rejected[-1]","test_invalid_manual_counts_rejected[1.5]","test_invalid_manual_counts_rejected[True]","test_empty_counts_cannot_be_scored","test_epoch_selection_and_version_wiring_source_contract"],"tests.test_security":["test_torch_load_uses_weights_only_true","test_gradio_launch_security_defaults","test_image_validation_accepts_valid_image","test_image_validation_rejects_oversized_dimensions","test_image_validation_rejects_oversized_bytes","test_image_validation_rejects_1d_input"]}
+          wanted=Counter((group,name) for group,names in expected.items() for name in names)
+          cases=suite.findall("testcase")
+          assert len(expected)==6 and sum(map(len,expected.values()))==196
+          assert len(wanted)==196 and all(count==1 for count in wanted.values())
+          assert len(cases)==196 and all(child.tag=="testcase" for child in suite)
+          actual=Counter((case.attrib["classname"],case.attrib["name"]) for case in cases)
+          assert actual==wanted and all(len(case)==0 for case in cases)
+          for group,names in expected.items():
+              for name in names:
+                  print("SURFACE_UNION_TEST_PASS "+json.dumps({"class":group,"name":name},separators=(",",":")))
+          print("SURFACE_UNION_JUNIT_PASS source=46 checkpoint=36 dataset=57 metrics=36 presentation=21 total=196 bytes="+str(len(raw))+" sha256="+hashlib.sha256(raw).hexdigest())
+          PY
+      - name: Always reprove exact source and all untracked worktree state
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import os,json,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          base="2f7367a3d2e3c06d708f45f5f2ae46e31e1685f4"
+          branch="refs/heads/qual/surface-full-union-2f7367a-v2"
+          workflow=".github/workflows/surface-full-union-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          assert head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}"
+          assert event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch
+          assert event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713
+          assert os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          assert os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/surface-defect-detection-unet/"+workflow+"@"+branch
+          allowed={".github/workflows/inference-tests.yml":"A","README.md":"M","app/app.py":"M","docs/COLAB_RUNBOOK.md":"M","notebooks/defect_segmentation_colab.ipynb":"M","src/inference.py":"M","src/model.py":"M","tests/test_checkpoint_loading.py":"A","tests/test_inference_admission.py":"A","docs/DEMO_UI_CONTRACT.md":"A","requirements.txt":"M","tests/test_demo_presentation.py":"A",".github/workflows/dataset-integrity.yml":"A","docs/DATASET_CONTRACT.md":"A","docs/FOREGROUND_METRICS.md":"A","src/dataset.py":"M","src/metrics.py":"A","src/train.py":"M","tests/test_dataset_integrity.py":"A","tests/test_foreground_metrics.py":"A",".github/workflows/surface-full-union-qualification.yml":"A"}
+          before={"README.md":"b649d3f74244f2fc62f05e2e1303046a1f8e586c","app/app.py":"d37db2b921d649d0514e05a8d9c2c0c59df2301a","docs/COLAB_RUNBOOK.md":"a70630650ce688ec098f6fa61cd9fc755bb0211d","notebooks/defect_segmentation_colab.ipynb":"e8c4f847e89019586f2930d90fec6092ac70028c","src/inference.py":"ef4ee6edb36b0da772d8625b09471fee3b85574b","src/model.py":"9cdacd9015dff2ee1f93f8df14fd8069771d756a","requirements.txt":"73a02f5aad4d036229ee307fa71c90ff52841d53","src/dataset.py":"a49b5e1aa6ab0e49f43be71b9ffdc0bd7ddf9519","src/train.py":"7e8165aca6e029fef08893f1cdf21e77b60880ff",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941","docs/DEVELOPMENT_ROADMAP.md":"a2b73e8b32616eb1fcf06357164579178e0277ff","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","LICENSE":"92e9ea86095252a9ad1a70cee5acb0415e500db2"}
+          after={"README.md":"d5a165366f7add20767f7e59341cad94da93f7b5","app/app.py":"0b701fa948574100183014b82612116f856ed642","docs/COLAB_RUNBOOK.md":"298843ea847b90ff614b203f93adc5845c124d02","notebooks/defect_segmentation_colab.ipynb":"682a259cd6d695a79ee1fcde3df8fe0344e4a30d","src/inference.py":"6fb30b3b9d7862bd5bce7127df80e23098e66e3a","src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","src/dataset.py":"76d2362600fd305762af3791672a748e99f20717","src/train.py":"a768c4093680a98f5678cf04aa6ead3cc1c9bb19",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941","docs/DEVELOPMENT_ROADMAP.md":"a2b73e8b32616eb1fcf06357164579178e0277ff","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","tests/test_security.py":"fae93ce3f43b008c6a7e24fd47f9cb90996e0634",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","LICENSE":"92e9ea86095252a9ad1a70cee5acb0415e500db2",".github/workflows/inference-tests.yml":"b2ab02c0c542613023de30493cb8df15f27351e2","tests/test_checkpoint_loading.py":"9c1bc8c68e6b51bd2621e77be4b1455925de6a3d","tests/test_inference_admission.py":"bba1b0ff7aabc7df65fbef0a33f25158a5d1b39f","docs/DEMO_UI_CONTRACT.md":"d3978d380610891709278e1088cd8254abe13a0a","tests/test_demo_presentation.py":"320542fbb4316ae90a10c9eca1dc5a11eac0edcc",".github/workflows/dataset-integrity.yml":"57b4270ac2600cca6da996333d3cc6c61ed05718","docs/DATASET_CONTRACT.md":"7f75631894941dee8a54aa69e0a4d17552266b0d","docs/FOREGROUND_METRICS.md":"f7f5bf7061ad80dac92645f4d7944514801e26c8","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","tests/test_dataset_integrity.py":"9150456c79fa316cbeca8d1d5f97ed78d2f2f7cd","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0"}
+          assert len(allowed)==21 and len(before)==18 and len(after)==29
+          assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items())
+          for name,state in allowed.items():
+              if state=="A": assert not git("ls-tree",base,name)
+          for name,digest in before.items(): assert git("rev-parse",base+":"+name)==digest
+          for name,digest in after.items():
+              assert stat.S_ISREG(Path(name).lstat().st_mode)
+              assert git("rev-parse","HEAD:"+name)==digest and git("hash-object","--no-filters",name)==digest
+          assert stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow)
+          assert not git("status","--porcelain","--untracked-files=all")
+          print("SURFACE_UNION_FINAL_EXACT_SOURCE_PASS delta=21 parent=18 post=29")
+          PY
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          git_status="$(git status --porcelain --untracked-files=all)"
+          test -z "$git_status"
+          printf '%s\n' 'SURFACE_UNION_IMMUTABLE_SOURCE_PASS'
+      - name: Always reprove the exact dependency version lock
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-full-union"
+          test -d "$work"
+          test ! -L "$work"
+          test -d "$work/venv"
+          test ! -L "$work/venv"
+          test -d "$work/home"
+          test ! -L "$work/home"
+          test -d "$work/tmp"
+          test ! -L "$work/tmp"
+          py="$work/venv/bin/python"
+          test -x "$py"
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=5s 30s "$py" -B -I - "$work" <<'PY'
+          import hashlib,importlib.metadata as md,re,stat,sys
+          from pathlib import Path
+          work=Path(sys.argv[1])
+          assert work.resolve(strict=True)==work
+          lock=work/"requirements.txt"
+          st=lock.lstat()
+          assert stat.S_ISREG(st.st_mode) and st.st_size==302
+          raw=lock.read_bytes()
+          assert len(raw)==302 and hashlib.sha256(raw).hexdigest()=="1d22aa2ef9bba8867eed592de254111a53a43ba13fa257438c22b66d47ca6467"
+          assert sys.version_info[:3]==(3,11,18) and Path(sys.prefix)==work/"venv"
+          assert sys.base_prefix!=sys.prefix
+          expected={"pip":"26.3.1","setuptools":"84.2.1","iniconfig":"2.3.1","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","packaging":"26.4","pluggy":"1.7.0","pytest":"8.3.5","markupsafe":"3.0.3","filelock":"4.6.1","fsspec":"2026.9.0","jinja2":"3.1.6","mpmath":"1.3.0","networkx":"3.6.1","sympy":"1.14.0","typing-extensions":"4.16.0","pyyaml":"6.0.5","tqdm":"4.70.2","torch":"2.7.1+cpu"}
+          actual={}
+          for dist in md.distributions():
+              name=re.sub(r"[-_.]+","-",dist.metadata["Name"]).lower()
+              assert name not in actual
+              actual[name]=dist.version
+          assert len(expected)==19 and actual==expected
+          print("SURFACE_UNION_FINAL_DEPENDENCY_VERSION_LOCK_PASS")
+          PY
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=5s 30s "$py" -B -I -m pip check
+          printf '%s\n' 'SURFACE_UNION_FINAL_PIP_CHECK_PASS'
