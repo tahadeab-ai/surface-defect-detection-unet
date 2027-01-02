@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import math
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -214,7 +215,10 @@ def get_training_transforms(image_size: Tuple[int, int] = (256, 256)) -> Any:
 
 
 def get_validation_transforms(image_size: Tuple[int, int] = (256, 256)) -> Any:
-    """Construct deterministic Albumentations preprocessing pipeline for validation and inference.
+    """Construct the historical validation/inference preprocessing pipeline.
+
+    A scalar CLAHE clip_limit=2.0 samples a value in [1, 2]; this legacy
+    pipeline is intentionally preserved and is not per-call deterministic.
 
     Args:
         image_size: Target (height, width) tuple.
@@ -235,6 +239,85 @@ def get_validation_transforms(image_size: Tuple[int, int] = (256, 256)) -> Any:
         ),
         ToTensorV2(),
     ])
+
+
+def _require_fixed_evaluation_runtime() -> None:
+    if not HAS_ALBUMENTATIONS:
+        raise ImportError("Albumentations 2.0.8 is required for the fixed evaluation profile.")
+    if A.__version__ != "2.0.8":
+        raise ValueError("Fixed evaluation profile requires Albumentations 2.0.8.")
+
+
+@dataclass(frozen=True)
+class _FixedEvaluationTransform:
+    """Immutable parameters; build a new fixed transform for each RGB input."""
+
+    image_size: Tuple[int, int]
+
+    def __call__(
+        self, *, image: np.ndarray, mask: Optional[np.ndarray] = None
+    ) -> Dict[str, Any]:
+        _require_fixed_evaluation_runtime()
+        if (
+            not isinstance(image, np.ndarray)
+            or image.dtype != np.uint8
+            or image.ndim != 3
+            or image.shape[2] != 3
+            or not image.shape[0]
+            or not image.shape[1]
+        ):
+            raise ValueError("Fixed evaluation requires a non-empty RGB uint8 image.")
+        if mask is not None and (
+            not isinstance(mask, np.ndarray)
+            or mask.dtype != np.uint8
+            or mask.ndim != 2
+            or mask.shape != image.shape[:2]
+            or not ((mask == 0) | (mask == 1)).all()
+        ):
+            raise ValueError("Fixed evaluation requires an aligned binary uint8 mask (0/1).")
+
+        # The version-qualified profile has no sampled image parameters. A
+        # fresh per-call Compose also avoids sharing transform params/RNG
+        # state across interleaved or concurrent callers.
+        transform = A.Compose([
+            A.CLAHE(clip_limit=(2.0, 2.0), tile_grid_size=(8, 8), p=1.0),
+            A.Resize(
+                height=self.image_size[0],
+                width=self.image_size[1],
+                interpolation=cv2.INTER_LINEAR,
+                mask_interpolation=cv2.INTER_NEAREST,
+                area_for_downscale=None,
+                p=1.0,
+            ),
+            A.Normalize(
+                mean=(0.485, 0.456, 0.406),
+                std=(0.229, 0.224, 0.225),
+                max_pixel_value=255.0,
+                p=1.0,
+            ),
+            ToTensorV2(p=1.0),
+        ], p=1.0, strict=True, seed=0)
+        if mask is None:
+            return transform(image=image)
+        return transform(image=image, mask=mask)
+
+
+def get_fixed_evaluation_transforms(image_size: Tuple[int, int] = (256, 256)) -> _FixedEvaluationTransform:
+    """Opt-in eval-clahe2-lab-rgb-v1 profile (Albumentations 2.0.8 only).
+
+    The profile fixes the CLAHE parameter at 2.0 rather than sampling the
+    historical scalar range. Parity is for the same decoded RGB uint8 array,
+    target size and qualified runtime, not encoded-file decoding or EXIF
+    orientation. Labelled dataset decoding and existing defaults are unchanged.
+    """
+    _require_fixed_evaluation_runtime()
+    if (
+        not isinstance(image_size, (tuple, list))
+        or len(image_size) != 2
+        or any(type(size) is not int or size <= 0 for size in image_size)
+    ):
+        raise ValueError("Fixed evaluation target size must contain two positive integers.")
+    return _FixedEvaluationTransform(tuple(image_size))
 
 
 class SurfaceDefectDataset(Dataset):
