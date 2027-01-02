@@ -1,0 +1,452 @@
+name: Surface fixed preprocessing regression
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/__init__.py'
+      - 'src/dataset.py'
+      - 'src/inference.py'
+      - 'src/model.py'
+      - 'tests/test_preprocessing_profiles.py'
+      - 'tests/__init__.py'
+      - 'requirements.txt'
+      - '.github/workflows/fixed-preprocessing-regression.yml'
+  pull_request:
+    paths:
+      - 'src/__init__.py'
+      - 'src/dataset.py'
+      - 'src/inference.py'
+      - 'src/model.py'
+      - 'tests/test_preprocessing_profiles.py'
+      - 'tests/__init__.py'
+      - 'requirements.txt'
+      - '.github/workflows/fixed-preprocessing-regression.yml'
+permissions:
+  contents: read
+jobs:
+  fixed-preprocessing-regression:
+    if: github.repository == 'tahadeab-ai/surface-defect-detection-unet'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact ordinary checkout and source receipt
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(realpath -e "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          test "$(stat -c %u "$RUNNER_TEMP")" = "$(id -u)"
+          work="$RUNNER_TEMP/surface-fixed-preprocessing"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mode=capture
+          python3 -B -I - "$work" "$mode" <<'PY'
+          import hashlib,json,os,re,stat,subprocess,sys
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise RuntimeError("SURFACE_PREPROCESSING_SOURCE_HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],timeout=30)
+          repo="tahadeab-ai/surface-defect-detection-unet"
+          workflow=".github/workflows/fixed-preprocessing-regression.yml"
+          paths=["src/__init__.py","src/dataset.py","src/inference.py","src/model.py","tests/test_preprocessing_profiles.py","tests/__init__.py","requirements.txt",".github/workflows/fixed-preprocessing-regression.yml"]
+          work=Path(sys.argv[1])
+          mode=sys.argv[2]
+          need(mode in ("capture","verify") and len(sys.argv)==3)
+          temp=Path(os.environ["RUNNER_TEMP"])
+          root=Path(os.environ["GITHUB_WORKSPACE"])
+          need(Path.cwd()==root and root.resolve(strict=True)==root and root.is_dir() and
+               work==temp/"surface-fixed-preprocessing" and temp.resolve(strict=True)==temp and
+               work.resolve(strict=True)==work and work.is_dir() and
+               work.stat().st_uid==os.getuid() and stat.S_IMODE(work.stat().st_mode)==0o700)
+          need(git("rev-parse","--show-toplevel").decode("utf-8","strict").rstrip("\n")==str(root))
+          head=git("rev-parse","HEAD").decode("ascii").rstrip("\n")
+          need(re.fullmatch("[0-9a-f]{40}",head) is not None and head==os.environ["GITHUB_SHA"])
+          ref=os.environ["GITHUB_REF"]
+          event_name=os.environ["GITHUB_EVENT_NAME"]
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(os.environ["GITHUB_REPOSITORY"]==repo and event.get("repository",{}).get("full_name")==repo and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==repo+"/"+workflow+"@"+ref)
+          if event_name=="push":
+              need(ref in ("refs/heads/main","refs/heads/master") and event.get("ref")==ref and
+                   event.get("after")==head and event.get("deleted") is False)
+          elif event_name=="pull_request":
+              pr=event.get("pull_request",{})
+              number=event.get("number")
+              need(type(number) is int and number>0 and ref==f"refs/pull/{number}/merge" and
+                   pr.get("base",{}).get("repo",{}).get("full_name")==repo)
+              parents=git("rev-list","--parents","-n","1","HEAD").decode("ascii").split()
+              need(parents==[head,pr.get("base",{}).get("sha"),pr.get("head",{}).get("sha")])
+          else:
+              need(False)
+          need(git("status","--porcelain","-z","--untracked-files=all","--ignored=matching")==b"")
+          tracked=[p.decode("utf-8","strict") for p in git("ls-files","-z").split(b"\0") if p]
+          need(len(tracked)==len(set(tracked)) and not any(
+              p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx",".tflite",".ckpt",".pkl",".pickle",".h5",".npy",".npz")) or
+              p.lower().startswith(("checkpoints/","data/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("checkpoints").is_symlink() and
+               not Path("data").exists() and not Path("data").is_symlink())
+          def read_regular(path,maximum,private=False):
+              need(path.resolve(strict=True)==path)
+              def stamp(s):
+                  return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+              before=path.lstat()
+              need(stat.S_ISREG(before.st_mode) and before.st_uid==os.getuid() and before.st_nlink==1 and
+                   0<=before.st_size<=maximum and (not private or (before.st_size>0 and stat.S_IMODE(before.st_mode)==0o600)))
+              fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              try:
+                  need(stamp(os.fstat(fd))==stamp(before))
+                  with os.fdopen(fd,"rb",closefd=False) as stream:
+                      raw=stream.read(before.st_size+1)
+                  need(len(raw)==before.st_size and stamp(os.fstat(fd))==stamp(before) and stamp(path.lstat())==stamp(before))
+                  return raw
+              finally:
+                  os.close(fd)
+          snapshot={"head":head,"ref":ref,"event":event_name,"files":{}}
+          for rel in paths:
+              entry=git("ls-tree","-z","HEAD","--",rel)
+              path=root/rel
+              if rel=="tests/__init__.py" and entry==b"":
+                  need(not path.exists() and not path.is_symlink())
+                  snapshot["files"][rel]=None
+                  continue
+              raw=read_regular(path,1048576)
+              oid=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw).hexdigest()
+              need(entry==f"100644 blob {oid}\t{rel}\0".encode("utf-8"))
+              snapshot["files"][rel]=[len(raw),oid,hashlib.sha256(raw).hexdigest()]
+          encoded=json.dumps(snapshot,sort_keys=True,separators=(",",":")).encode("utf-8")+b"\n"
+          receipt=work/"source-receipt.json"
+          if mode=="capture":
+              fd=os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+              with os.fdopen(fd,"wb") as stream:
+                  stream.write(encoded)
+          need(read_regular(receipt,65536,True)==encoded)
+          print("SURFACE_PREPROCESSING_SOURCE_RECEIPT_PASS "+mode)
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - name: Exact minimal CPU-only wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(realpath -e "$RUNNER_TEMP")" = "$RUNNER_TEMP"
+          test "$(stat -c %u "$RUNNER_TEMP")" = "$(id -u)"
+          work="$RUNNER_TEMP/surface-fixed-preprocessing"
+          test -d "$work"
+          test ! -L "$work"
+          test "$(stat -c %u "$work")" = "$(id -u)"
+          test "$(stat -c %a "$work")" = 700
+          test ! -e "$work/venv"
+          test ! -L "$work/venv"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          export NO_ALBUMENTATIONS_UPDATE=1
+          # Explicit version closure; do not resolve unpinned transitive wheels.
+          "$py" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: --no-deps --disable-pip-version-check --no-cache-dir --retries 2 --timeout 30 albumentations==2.0.8 albucore==0.0.24 numpy==1.26.4 opencv-python-headless==4.10.0.84 pytest==8.3.5 scipy==1.15.3 pyyaml==6.0.2 pydantic==2.11.7 pydantic-core==2.33.2 annotated-types==0.7.0 typing-extensions==4.14.0 typing-inspection==0.4.1 stringzilla==3.12.5 simsimd==6.4.9 iniconfig==2.1.0 packaging==25.0 pluggy==1.6.0 filelock==3.18.0 sympy==1.14.0 mpmath==1.3.0 networkx==3.4.2 jinja2==3.1.6 markupsafe==3.0.2 fsspec==2025.5.1 setuptools==80.9.0 pip==25.1.1
+          "$py" -m pip --isolated install --index-url https://download.pytorch.org/whl/cpu --only-binary=:all: --no-deps --disable-pip-version-check --no-cache-dir --retries 2 --timeout 30 'torch==2.7.1+cpu'
+          "$py" -m pip --isolated check
+          "$py" -B -I - <<'PY'
+          import re,sys
+          from importlib.metadata import distributions
+          norm=lambda value: re.sub(r"[-_.]+","-",value).lower()
+          expected={"albumentations":"2.0.8","albucore":"0.0.24","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","pytest":"8.3.5","scipy":"1.15.3","pyyaml":"6.0.2","pydantic":"2.11.7","pydantic-core":"2.33.2","annotated-types":"0.7.0","typing-extensions":"4.14.0","typing-inspection":"0.4.1","stringzilla":"3.12.5","simsimd":"6.4.9","iniconfig":"2.1.0","packaging":"25.0","pluggy":"1.6.0","filelock":"3.18.0","sympy":"1.14.0","mpmath":"1.3.0","networkx":"3.4.2","jinja2":"3.1.6","markupsafe":"3.0.2","fsspec":"2025.5.1","setuptools":"80.9.0","pip":"25.1.1","torch":"2.7.1+cpu"}
+          rows=[(norm(d.metadata["Name"]),d.version) for d in distributions()]
+          assert sys.version_info[:2]==(3,11)
+          assert len(rows)==len(dict(rows))==len(expected) and dict(rows)==expected
+          print("SURFACE_PREPROCESSING_VERSION_CLOSURE_PASS packages="+str(len(expected)))
+          PY
+      - name: Reprove current source immediately before offline tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-fixed-preprocessing"
+          mode=verify
+          python3 -B -I - "$work" "$mode" <<'PY'
+          import hashlib,json,os,re,stat,subprocess,sys
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise RuntimeError("SURFACE_PREPROCESSING_SOURCE_HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],timeout=30)
+          repo="tahadeab-ai/surface-defect-detection-unet"
+          workflow=".github/workflows/fixed-preprocessing-regression.yml"
+          paths=["src/__init__.py","src/dataset.py","src/inference.py","src/model.py","tests/test_preprocessing_profiles.py","tests/__init__.py","requirements.txt",".github/workflows/fixed-preprocessing-regression.yml"]
+          work=Path(sys.argv[1])
+          mode=sys.argv[2]
+          need(mode in ("capture","verify") and len(sys.argv)==3)
+          temp=Path(os.environ["RUNNER_TEMP"])
+          root=Path(os.environ["GITHUB_WORKSPACE"])
+          need(Path.cwd()==root and root.resolve(strict=True)==root and root.is_dir() and
+               work==temp/"surface-fixed-preprocessing" and temp.resolve(strict=True)==temp and
+               work.resolve(strict=True)==work and work.is_dir() and
+               work.stat().st_uid==os.getuid() and stat.S_IMODE(work.stat().st_mode)==0o700)
+          need(git("rev-parse","--show-toplevel").decode("utf-8","strict").rstrip("\n")==str(root))
+          head=git("rev-parse","HEAD").decode("ascii").rstrip("\n")
+          need(re.fullmatch("[0-9a-f]{40}",head) is not None and head==os.environ["GITHUB_SHA"])
+          ref=os.environ["GITHUB_REF"]
+          event_name=os.environ["GITHUB_EVENT_NAME"]
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(os.environ["GITHUB_REPOSITORY"]==repo and event.get("repository",{}).get("full_name")==repo and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==repo+"/"+workflow+"@"+ref)
+          if event_name=="push":
+              need(ref in ("refs/heads/main","refs/heads/master") and event.get("ref")==ref and
+                   event.get("after")==head and event.get("deleted") is False)
+          elif event_name=="pull_request":
+              pr=event.get("pull_request",{})
+              number=event.get("number")
+              need(type(number) is int and number>0 and ref==f"refs/pull/{number}/merge" and
+                   pr.get("base",{}).get("repo",{}).get("full_name")==repo)
+              parents=git("rev-list","--parents","-n","1","HEAD").decode("ascii").split()
+              need(parents==[head,pr.get("base",{}).get("sha"),pr.get("head",{}).get("sha")])
+          else:
+              need(False)
+          need(git("status","--porcelain","-z","--untracked-files=all","--ignored=matching")==b"")
+          tracked=[p.decode("utf-8","strict") for p in git("ls-files","-z").split(b"\0") if p]
+          need(len(tracked)==len(set(tracked)) and not any(
+              p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx",".tflite",".ckpt",".pkl",".pickle",".h5",".npy",".npz")) or
+              p.lower().startswith(("checkpoints/","data/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("checkpoints").is_symlink() and
+               not Path("data").exists() and not Path("data").is_symlink())
+          def read_regular(path,maximum,private=False):
+              need(path.resolve(strict=True)==path)
+              def stamp(s):
+                  return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+              before=path.lstat()
+              need(stat.S_ISREG(before.st_mode) and before.st_uid==os.getuid() and before.st_nlink==1 and
+                   0<=before.st_size<=maximum and (not private or (before.st_size>0 and stat.S_IMODE(before.st_mode)==0o600)))
+              fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              try:
+                  need(stamp(os.fstat(fd))==stamp(before))
+                  with os.fdopen(fd,"rb",closefd=False) as stream:
+                      raw=stream.read(before.st_size+1)
+                  need(len(raw)==before.st_size and stamp(os.fstat(fd))==stamp(before) and stamp(path.lstat())==stamp(before))
+                  return raw
+              finally:
+                  os.close(fd)
+          snapshot={"head":head,"ref":ref,"event":event_name,"files":{}}
+          for rel in paths:
+              entry=git("ls-tree","-z","HEAD","--",rel)
+              path=root/rel
+              if rel=="tests/__init__.py" and entry==b"":
+                  need(not path.exists() and not path.is_symlink())
+                  snapshot["files"][rel]=None
+                  continue
+              raw=read_regular(path,1048576)
+              oid=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw).hexdigest()
+              need(entry==f"100644 blob {oid}\t{rel}\0".encode("utf-8"))
+              snapshot["files"][rel]=[len(raw),oid,hashlib.sha256(raw).hexdigest()]
+          encoded=json.dumps(snapshot,sort_keys=True,separators=(",",":")).encode("utf-8")+b"\n"
+          receipt=work/"source-receipt.json"
+          if mode=="capture":
+              fd=os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+              with os.fdopen(fd,"wb") as stream:
+                  stream.write(encoded)
+          need(read_regular(receipt,65536,True)==encoded)
+          print("SURFACE_PREPROCESSING_SOURCE_RECEIPT_PASS "+mode)
+          PY
+      - name: Actual 28 synthetic tests in isolated nonroot offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-fixed-preprocessing"
+          py="$work/venv/bin/python"
+          uid="$(id -u)"
+          gid="$(id -g)"
+          old_ns="$(readlink /proc/self/ns/net)"
+          test "$uid" -gt 0
+          test "$(stat -c %u "$work")" = "$uid"
+          test "$(stat -c %a "$work")" = 700
+          mkdir -m 700 "$work/home"
+          test ! -e "$work/tests.xml"
+          test ! -L "$work/tests.xml"
+          test ! -e "$work/private-console.log"
+          test ! -L "$work/private-console.log"
+          test ! -e "$work/offline-proof.py"
+          test ! -L "$work/offline-proof.py"
+          (set -C; cat >"$work/offline-proof.py" <<'PY'
+          import json,os,subprocess,sys
+          from pathlib import Path
+          uid,gid,old=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3]
+          assert os.getresuid()==(uid,uid,uid) and uid>0 and os.getresgid()==(gid,gid,gid) and os.getgroups()==[]
+          assert os.readlink("/proc/self/ns/net")!=old
+          status=dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+          assert all(int(status[k].strip(),16)==0 for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
+          assert status["NoNewPrivs"].strip()=="1"
+          def ip(*a):
+              p=subprocess.run(["/usr/sbin/ip","-j",*a],check=True,capture_output=True,timeout=5)
+              assert not p.stderr
+              return json.loads(p.stdout)
+          links=ip("link","show")
+          assert len(links)==1 and links[0]["ifname"]=="lo" and "LOOPBACK" in links[0]["flags"] and "UP" not in links[0]["flags"]
+          assert ip("-4","route","show","table","all")==[] and ip("-6","route","show","table","all")==[]
+          import re,sys
+          from importlib.metadata import distributions
+          norm=lambda value: re.sub(r"[-_.]+","-",value).lower()
+          expected={"albumentations":"2.0.8","albucore":"0.0.24","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","pytest":"8.3.5","scipy":"1.15.3","pyyaml":"6.0.2","pydantic":"2.11.7","pydantic-core":"2.33.2","annotated-types":"0.7.0","typing-extensions":"4.14.0","typing-inspection":"0.4.1","stringzilla":"3.12.5","simsimd":"6.4.9","iniconfig":"2.1.0","packaging":"25.0","pluggy":"1.6.0","filelock":"3.18.0","sympy":"1.14.0","mpmath":"1.3.0","networkx":"3.4.2","jinja2":"3.1.6","markupsafe":"3.0.2","fsspec":"2025.5.1","setuptools":"80.9.0","pip":"25.1.1","torch":"2.7.1+cpu"}
+          rows=[(norm(d.metadata["Name"]),d.version) for d in distributions()]
+          assert sys.version_info[:2]==(3,11)
+          assert len(rows)==len(dict(rows))==len(expected) and dict(rows)==expected
+          import importlib.util
+          assert os.environ["NO_ALBUMENTATIONS_UPDATE"]=="1"
+          assert all(importlib.util.find_spec(x) is None for x in ("gradio","segmentation_models_pytorch","huggingface_hub"))
+          import torch,albumentations,cv2,numpy
+          assert torch.__version__=="2.7.1+cpu" and torch.version.cuda is None
+          assert albumentations.__version__=="2.0.8" and cv2.__version__=="4.10.0" and numpy.__version__=="1.26.4"
+          print("SURFACE_PREPROCESSING_OFFLINE_NONROOT_PASS",flush=True)
+          PY
+          )
+          set +e
+          (
+            set -euo pipefail
+            set -C
+            ulimit -f 2048
+            /usr/bin/timeout --signal=TERM --kill-after=10s 240s /usr/bin/sudo -n /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 /usr/bin/unshare --net --pid --fork --kill-child=SIGKILL --mount-proc /usr/bin/setpriv --reuid "$uid" --regid "$gid" --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs /usr/bin/env -i PATH=/usr/bin:/bin HOME="$work/home" TMPDIR="$work/home" LANG=C.UTF-8 LC_ALL=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 HF_HUB_OFFLINE=1 NO_ALBUMENTATIONS_UPDATE=1 GRADIO_ANALYTICS_ENABLED=False /bin/bash -eu -c '
+              cd "$3"
+              "$1" -B -I "$2/offline-proof.py" "$4" "$5" "$6"
+              exec "$1" -B -m pytest -q -p no:cacheprovider tests/test_preprocessing_profiles.py --junitxml="$2/tests.xml"
+            ' bash "$py" "$work" "$GITHUB_WORKSPACE" "$uid" "$gid" "$old_ns" >"$work/private-console.log" 2>&1
+          )
+          rc=$?
+          set -e
+          "$py" -B -I - "$work" "$rc" <<'PY'
+          import os,stat,sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          work=Path(sys.argv[1]); rc=int(sys.argv[2])
+          def data(p,cap):
+              st=p.lstat()
+              assert stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and st.st_nlink==1 and 0<st.st_size<=cap
+              with p.open("rb") as f: b=f.read(cap+1)
+              assert len(b)==st.st_size
+              return b
+          if rc!=0:
+              print("SURFACE_PREPROCESSING_OWNED_TEST_PROCESS_HOLD")
+              raise SystemExit(1)
+          console=data(work/"private-console.log",1048576)
+          assert console.splitlines().count(b"SURFACE_PREPROCESSING_OFFLINE_NONROOT_PASS")==1
+          expected={"tests.test_preprocessing_profiles":["test_exact_cpu_reference_dependencies","test_legacy_factory_retains_scalar_clahe_range_and_sampled_parameters","test_fixed_profile_matches_pinned_reference_and_binary_rectangular_mask","test_fixed_repeat_interleave_independent_instances_without_global_rng_mutation","test_same_fixed_callable_concurrent_interleaved_requests","test_fixed_callable_pickle_roundtrip_preserves_parameters","test_fixed_callable_rechecks_runtime_before_transform_dispatch[missing-direct]","test_fixed_callable_rechecks_runtime_before_transform_dispatch[missing-restored]","test_fixed_callable_rechecks_runtime_before_transform_dispatch[wrong_version-direct]","test_fixed_callable_rechecks_runtime_before_transform_dispatch[wrong_version-restored]","test_fixed_factory_refuses_absent_albumentations","test_fixed_factory_refuses_unqualified_albumentations_version","test_fixed_factory_refuses_invalid_target_size[zero]","test_fixed_factory_refuses_invalid_target_size[boolean]","test_fixed_factory_refuses_invalid_target_size[wrong_length]","test_fixed_factory_refuses_invalid_target_size[none]","test_fixed_callable_rejects_incompatible_rgb_or_mask[float_rgb]","test_fixed_callable_rejects_incompatible_rgb_or_mask[grayscale]","test_fixed_callable_rejects_incompatible_rgb_or_mask[empty_rgb]","test_fixed_callable_rejects_incompatible_rgb_or_mask[wrong_mask_shape]","test_fixed_callable_rejects_incompatible_rgb_or_mask[invalid_mask_values]","test_fixed_callable_rejects_incompatible_rgb_or_mask[float_mask]","test_fixed_lossless_decoded_rgb_dataset_matches_explicit_model_input","test_invalid_or_checkpoint_fixed_profile_rejected_before_loading[unknown]","test_invalid_or_checkpoint_fixed_profile_rejected_before_loading[non_string]","test_invalid_or_checkpoint_fixed_profile_rejected_before_loading[checkpoint_only]","test_invalid_or_checkpoint_fixed_profile_rejected_before_loading[mixed]","test_legacy_default_checkpoint_loader_and_transform_remain_single_calls"]}
+          need={(cls,name) for cls,names in expected.items() for name in names}
+          assert len(need)==28
+          root=ET.fromstring(data(work/"tests.xml",262144))
+          if root.tag=="testsuites":
+              assert len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          else:
+              assert root.tag=="testsuite"
+              suite=root
+          assert int(suite.attrib["tests"])==28
+          assert all(int(suite.attrib.get(k,-1))==0 for k in ("failures","errors","skipped"))
+          cases=list(suite)
+          assert all(c.tag=="testcase" and len(c)==0 for c in cases)
+          identities=[(c.attrib.get("classname"),c.attrib.get("name")) for c in cases]
+          assert len(identities)==len(set(identities))==28 and set(identities)==need
+          print("SURFACE_PREPROCESSING_OFFLINE_NONROOT_RECEIPT_PASS")
+          for cls,names in expected.items():
+              for name in names: print("SURFACE_PREPROCESSING_CASE_PASS "+cls+"::"+name)
+          print("SURFACE_PREPROCESSING_ACTUAL_PASS fixed_preprocessing=28")
+          print("SURFACE_PREPROCESSING_OWNED_NAMESPACE_EXIT_PASS SYNTHETIC_MODEL_ONLY_NO_WEIGHT_OR_DATA_ARTIFACT")
+          PY
+      - name: Final immutable source and no model or data
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-fixed-preprocessing"
+          mode=verify
+          python3 -B -I - "$work" "$mode" <<'PY'
+          import hashlib,json,os,re,stat,subprocess,sys
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise RuntimeError("SURFACE_PREPROCESSING_SOURCE_HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],timeout=30)
+          repo="tahadeab-ai/surface-defect-detection-unet"
+          workflow=".github/workflows/fixed-preprocessing-regression.yml"
+          paths=["src/__init__.py","src/dataset.py","src/inference.py","src/model.py","tests/test_preprocessing_profiles.py","tests/__init__.py","requirements.txt",".github/workflows/fixed-preprocessing-regression.yml"]
+          work=Path(sys.argv[1])
+          mode=sys.argv[2]
+          need(mode in ("capture","verify") and len(sys.argv)==3)
+          temp=Path(os.environ["RUNNER_TEMP"])
+          root=Path(os.environ["GITHUB_WORKSPACE"])
+          need(Path.cwd()==root and root.resolve(strict=True)==root and root.is_dir() and
+               work==temp/"surface-fixed-preprocessing" and temp.resolve(strict=True)==temp and
+               work.resolve(strict=True)==work and work.is_dir() and
+               work.stat().st_uid==os.getuid() and stat.S_IMODE(work.stat().st_mode)==0o700)
+          need(git("rev-parse","--show-toplevel").decode("utf-8","strict").rstrip("\n")==str(root))
+          head=git("rev-parse","HEAD").decode("ascii").rstrip("\n")
+          need(re.fullmatch("[0-9a-f]{40}",head) is not None and head==os.environ["GITHUB_SHA"])
+          ref=os.environ["GITHUB_REF"]
+          event_name=os.environ["GITHUB_EVENT_NAME"]
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(os.environ["GITHUB_REPOSITORY"]==repo and event.get("repository",{}).get("full_name")==repo and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==repo+"/"+workflow+"@"+ref)
+          if event_name=="push":
+              need(ref in ("refs/heads/main","refs/heads/master") and event.get("ref")==ref and
+                   event.get("after")==head and event.get("deleted") is False)
+          elif event_name=="pull_request":
+              pr=event.get("pull_request",{})
+              number=event.get("number")
+              need(type(number) is int and number>0 and ref==f"refs/pull/{number}/merge" and
+                   pr.get("base",{}).get("repo",{}).get("full_name")==repo)
+              parents=git("rev-list","--parents","-n","1","HEAD").decode("ascii").split()
+              need(parents==[head,pr.get("base",{}).get("sha"),pr.get("head",{}).get("sha")])
+          else:
+              need(False)
+          need(git("status","--porcelain","-z","--untracked-files=all","--ignored=matching")==b"")
+          tracked=[p.decode("utf-8","strict") for p in git("ls-files","-z").split(b"\0") if p]
+          need(len(tracked)==len(set(tracked)) and not any(
+              p.lower().endswith((".pth",".pt",".safetensors",".gguf",".onnx",".tflite",".ckpt",".pkl",".pickle",".h5",".npy",".npz")) or
+              p.lower().startswith(("checkpoints/","data/")) for p in tracked))
+          need(not Path("checkpoints").exists() and not Path("checkpoints").is_symlink() and
+               not Path("data").exists() and not Path("data").is_symlink())
+          def read_regular(path,maximum,private=False):
+              need(path.resolve(strict=True)==path)
+              def stamp(s):
+                  return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_nlink,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+              before=path.lstat()
+              need(stat.S_ISREG(before.st_mode) and before.st_uid==os.getuid() and before.st_nlink==1 and
+                   0<=before.st_size<=maximum and (not private or (before.st_size>0 and stat.S_IMODE(before.st_mode)==0o600)))
+              fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              try:
+                  need(stamp(os.fstat(fd))==stamp(before))
+                  with os.fdopen(fd,"rb",closefd=False) as stream:
+                      raw=stream.read(before.st_size+1)
+                  need(len(raw)==before.st_size and stamp(os.fstat(fd))==stamp(before) and stamp(path.lstat())==stamp(before))
+                  return raw
+              finally:
+                  os.close(fd)
+          snapshot={"head":head,"ref":ref,"event":event_name,"files":{}}
+          for rel in paths:
+              entry=git("ls-tree","-z","HEAD","--",rel)
+              path=root/rel
+              if rel=="tests/__init__.py" and entry==b"":
+                  need(not path.exists() and not path.is_symlink())
+                  snapshot["files"][rel]=None
+                  continue
+              raw=read_regular(path,1048576)
+              oid=hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw).hexdigest()
+              need(entry==f"100644 blob {oid}\t{rel}\0".encode("utf-8"))
+              snapshot["files"][rel]=[len(raw),oid,hashlib.sha256(raw).hexdigest()]
+          encoded=json.dumps(snapshot,sort_keys=True,separators=(",",":")).encode("utf-8")+b"\n"
+          receipt=work/"source-receipt.json"
+          if mode=="capture":
+              fd=os.open(receipt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+              with os.fdopen(fd,"wb") as stream:
+                  stream.write(encoded)
+          need(read_regular(receipt,65536,True)==encoded)
+          print("SURFACE_PREPROCESSING_SOURCE_RECEIPT_PASS "+mode)
+          PY
+          echo SURFACE_PREPROCESSING_FINAL_SOURCE_AND_NO_CHECKPOINT_PASS
