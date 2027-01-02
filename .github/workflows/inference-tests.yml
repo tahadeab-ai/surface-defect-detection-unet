@@ -40,9 +40,9 @@ jobs:
           from pathlib import Path
           from xml.etree import ElementTree as ET
           reports = {
-              "source-tests.xml": {"tests.test_security": 6, "tests.test_inference_admission": 40,
+              "source-tests.xml": {"tests.test_security": 6, "tests.test_inference_admission": 42,
                                    "tests.test_demo_presentation": 21, "tests.test_overlay_tiles": 16},
-              "checkpoint-tests.xml": {"tests.test_checkpoint_loading": 36},
+              "checkpoint-tests.xml": {"tests.test_checkpoint_loading": 43},
           }
           for name, groups in reports.items():
               expected = sum(groups.values())

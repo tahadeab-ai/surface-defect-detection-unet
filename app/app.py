@@ -150,8 +150,7 @@ def inspect_surface(
             or not math.isfinite(max_coverage) or not 0.0 <= max_coverage <= 100.0
         ):
             raise ValueError("Invalid inspection settings.")
-        segmenter.min_contour_area = int(area)
-        res = segmenter.predict_image(image, threshold=confidence)
+        res = segmenter.predict_image(image, threshold=confidence, min_contour_area=int(area))
 
         overlay = res["overlay"]
         mask = res["binary_mask"]
@@ -183,8 +182,8 @@ def inspect_surface(
         ):
             raise ValueError("Inspection result counters do not match the mask.")
 
-        # Preserve the existing prototype QA rule. Per-request contour
-        # ownership and coverage-policy consistency are separate work.
+        # Preserve the existing prototype QA rule. Coverage-policy
+        # consistency is separate work.
         if defect_area_pct > max_coverage or defect_count > 0:
             status_md = "## 🔴 **FAIL — DEFECT DETECTED**"
         else:

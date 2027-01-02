@@ -120,12 +120,16 @@ class DefectSegmenter:
         self,
         image_input: np.ndarray,
         threshold: Optional[float] = None,
+        *,
+        min_contour_area: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Process a single RGB industrial surface image and compute quantitative defect diagnostics.
 
         Args:
             image_input: RGB image as numpy array of shape (H, W, 3), dtype uint8.
             threshold: Optional override for defect classification threshold.
+            min_contour_area: Optional request-local minimum contour area.
+                Omitting it preserves the segmenter's configured default.
 
         Returns:
             Dict containing:
@@ -151,7 +155,9 @@ class DefectSegmenter:
         thresh = float(threshold if threshold is not None else self.threshold)
         if not math.isfinite(thresh) or not 0.0 <= thresh <= 1.0:
             raise ValueError("Defect inference threshold must be finite and between 0 and 1.")
-        min_area = float(self.min_contour_area)
+        # Snapshot request-local options before preprocessing. Do not mutate
+        # the configured default or consult shared settings during postprocessing.
+        min_area = float(self.min_contour_area if min_contour_area is None else min_contour_area)
         if not math.isfinite(min_area) or min_area < 0.0 or not min_area.is_integer():
             raise ValueError("Minimum contour area must be a finite nonnegative integer.")
 
