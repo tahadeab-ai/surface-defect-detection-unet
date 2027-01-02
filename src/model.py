@@ -7,6 +7,8 @@ ResNet-34, EfficientNet-B2, etc.) along with a pure PyTorch baseline U-Net archi
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import torch
@@ -163,9 +165,8 @@ def build_unet_model(
         )
         return model
 
-    # Fallback to standard U-Net if SMP is not available
-    logger.warning("segmentation_models_pytorch not installed. Falling back to StandardUNet baseline.")
-    return StandardUNet(in_channels=in_channels, classes=classes)
+    # A named architecture must not silently change to a different network.
+    raise ImportError("segmentation_models_pytorch is required for the requested encoder.")
 
 
 def count_parameters(model: nn.Module) -> Tuple[int, int]:
@@ -201,6 +202,32 @@ def load_model_checkpoint(
     Returns:
         nn.Module: Evaluation-ready model with loaded weights.
     """
+    if not Path(checkpoint_path).is_file():
+        raise FileNotFoundError("An existing trained checkpoint is required for defect inference.")
+    if encoder_name is not None and encoder_name.lower() not in ("standard", "baseline", "scratch") and not HAS_SMP:
+        raise ImportError("segmentation_models_pytorch is required to load this checkpoint architecture.")
+
+    # Deserialize on CPU and reject malformed payloads before allocating an
+    # architecture. Move the strictly loaded model to its device only after admission.
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+    if not isinstance(checkpoint, Mapping):
+        raise ValueError("Checkpoint must contain a model state dictionary.")
+    state_dict = checkpoint.get("model_state_dict", checkpoint)
+    if not isinstance(state_dict, Mapping) or not state_dict:
+        raise ValueError("Checkpoint must contain a non-empty model state dictionary.")
+    for key, value in state_dict.items():
+        if (
+            not isinstance(key, str)
+            or not key
+            or not isinstance(value, torch.Tensor)
+            or value.device.type != "cpu"
+            or value.layout != torch.strided
+            or value.is_quantized
+        ):
+            raise ValueError("Checkpoint contains unsupported model state.")
+        if (value.is_floating_point() or value.is_complex()) and not bool(torch.isfinite(value).all().item()):
+            raise ValueError("Checkpoint contains non-finite model state.")
+
     model = build_unet_model(
         encoder_name=encoder_name,
         encoder_weights=None,
@@ -208,11 +235,32 @@ def load_model_checkpoint(
         classes=classes,
         activation=None,
     )
-    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
-    if "model_state_dict" in checkpoint:
-        model.load_state_dict(checkpoint["model_state_dict"])
-    else:
-        model.load_state_dict(checkpoint)
+    # PyTorch strict=True checks keys and shapes, but may silently convert dtype.
+    # A finite source value could overflow or lose its imaginary component.
+    expected_state = model.state_dict()
+    if state_dict.keys() != expected_state.keys():
+        raise RuntimeError("Checkpoint model state key mismatch.")
+    for key, expected in expected_state.items():
+        actual = state_dict[key]
+        if actual.shape != expected.shape:
+            raise RuntimeError("Checkpoint model state size mismatch.")
+        if actual.dtype != expected.dtype:
+            raise RuntimeError("Checkpoint model state dtype mismatch.")
+        if expected.device.type != "cpu" or expected.layout != torch.strided or expected.is_quantized:
+            raise RuntimeError("Checkpoint destination must be dense CPU model state.")
+
+    model.load_state_dict(state_dict, strict=True)
+    # Recheck the loaded state itself, including buffers, before any device move.
+    loaded_state = model.state_dict()
+    if loaded_state.keys() != state_dict.keys():
+        raise RuntimeError("Loaded model state key mismatch.")
+    for key, value in loaded_state.items():
+        original = state_dict[key]
+        if (value.shape != original.shape or value.dtype != original.dtype
+                or value.device.type != "cpu" or value.layout != torch.strided or value.is_quantized):
+            raise RuntimeError("Loaded model state metadata mismatch.")
+        if (value.is_floating_point() or value.is_complex()) and not bool(torch.isfinite(value).all().item()):
+            raise ValueError("Loaded model contains non-finite state.")
 
     model.to(device)
     model.eval()

@@ -14,17 +14,19 @@
 
 ## 🖥️ Gradio Demo Screenshot
 
-The repository includes a Gradio app for segmenting surface images with an adjustable confidence threshold and contour-size filter. This screenshot shows the app; it is not a hosted demo.
+The repository includes a Gradio app for segmenting surface images with an adjustable confidence threshold and contour-size filter. This archived screenshot shows an earlier interface; it is not a hosted demo or a current UI acceptance result.
 
 ![Gradio app screenshot](assets/gradio_demo.png)
 
-*Example output: a configurable PASS/FAIL indicator, predicted defect count, and predicted mask coverage.*
+*Archived earlier UI: a prototype PASS/FAIL indicator, predicted region count, and predicted mask coverage. The current demo does not display a quality verdict.*
+
+The revised interface has named synthetic example controls, concise prediction metrics and compact visible empty output panels when the checkpoint is unavailable. The [stacked source qualification](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53130139227) used Gradio 6.34.0: 46 source checks, 21 synthetic presentation cases and four real missing-checkpoint browser cases (desktop/compact, light/dark) passed. This does not verify model-ready inference, real defect accuracy, a complete slider-reset interaction, production deployment or industrial quality acceptance. See [demo interaction and qualification details](docs/DEMO_UI_CONTRACT.md).
 
 ---
 
 ## 📌 Project Scope
 
-Segmentation adds a predicted pixel mask rather than a bounding box alone. The app reports the share of image pixels marked as defects in that mask. This is an image-space estimate, not a calibrated physical area measurement. PASS/FAIL is a prototype thresholding rule, not a certified inspection decision. This repository does not establish production-line throughput, missed-defect rates, or regulatory compliance.
+Segmentation adds a predicted pixel mask rather than a bounding box alone. The app reports the share of image pixels marked as defects in that mask. This is an image-space estimate, not a calibrated physical area measurement. The current demo displays retained predicted regions and the exact submitted image/settings, not a PASS/FAIL judgement. No retained regions does not establish a defect-free surface. This repository does not establish production-line throughput, missed-defect rates, or regulatory compliance.
 
 ---
 
@@ -39,7 +41,7 @@ flowchart TD
     E --> F["Imbalance-Aware Combo Loss<br/>(0.5 BCEWithLogits + 0.5 SoftDice)"]
     E --> G["Sigmoid + Threshold & Morphology"]
     G --> H["OpenCV Contour Extraction<br/>(cv2.findContours)"]
-    H --> I["Defect Metrics & Semi-Transparent Overlay<br/>(Defect Count, Area %, PASS/FAIL QA Verdict)"]
+    H --> I["Defect Metrics & Semi-Transparent Overlay<br/>(Retained Regions, Mask Coverage)"]
 ```
 
 ### 1. Pretrained ResNet-34 Encoder vs. Training From Scratch
@@ -71,7 +73,7 @@ The [v1.1.0 training history](https://github.com/tahadeab-ai/surface-defect-dete
 The repository includes the following example visualizations. They do not establish a reproducible test-set benchmark:
 
 ### 1. Qualitative 4-Column Prediction Grid
-Four-panel visual comparison across distinct industrial surface defect topologies: **Original Surface**, **Ground Truth Mask**, **U-Net Predicted Binary Mask**, and **Contour Overlay with QA Inspection Badge**.
+Four-panel visual comparison across distinct industrial surface defect topologies: **Original Surface**, **Ground Truth Mask**, **U-Net Predicted Binary Mask**, and **Contour Overlay (archived prototype badge, not current UI)**.
 
 ![Prediction Grid](assets/prediction_grid.png)
 
@@ -94,13 +96,13 @@ Archived pixel confusion matrix and precision–recall plot; the split and gener
 ```
 surface-defect-detection-unet/
 ├── assets/                              # Example visualizations & demo captures
-│   ├── gradio_demo.png                  # Interactive Gradio demo UI capture
+│   ├── gradio_demo.png                  # Archived earlier Gradio UI capture
 │   ├── pixel_confusion_matrix.png       # Normalized pixel-level confusion matrix
 │   ├── pr_curve.png                     # Precision-Recall evaluation curve
 │   ├── prediction_grid.png              # 4-column qualitative inspection grid
 │   └── training_curves.png              # Archived training loss, IoU, and Dice curves
 ├── app/
-│   └── app.py                           # Gradio inspection UI with prototype QA reporting
+│   └── app.py                           # Gradio research-only prediction snapshot UI
 ├── checkpoints/
 │   ├── best_unet_resnet34.pth           # Trained PyTorch weights (available via Release v1.1.0)
 │   └── .gitkeep                         # Checkpoints directory placeholder
@@ -109,16 +111,20 @@ surface-defect-detection-unet/
 │   └── config_baseline.yaml             # Baseline ablation configuration
 ├── data/
 │   ├── raw/                             # Raw dataset storage destination
-│   └── processed/                       # Paired image and ground-truth mask manifests
+│   └── processed/                       # Reserved compatibility path; split lists stay in memory
 ├── docs/
-│   └── COLAB_RUNBOOK.md                 # Complete manual execution runbook for Google Colab (T4 GPU)
+│   ├── COLAB_RUNBOOK.md                 # Complete manual execution runbook for Google Colab (T4 GPU)
+│   ├── DATASET_CONTRACT.md              # Supported paired pixel-mask layout and split admission
+│   ├── FOREGROUND_METRICS.md            # Pixel-level metric method and limitations
+│   └── DEMO_UI_CONTRACT.md              # Research demo behavior and qualification evidence
 ├── notebooks/
 │   └── defect_segmentation_colab.ipynb  # Self-contained Google Colab execution pipeline
 ├── src/
 │   ├── __init__.py
-│   ├── dataset.py                       # PyTorch Dataset, CLAHE pipeline, spatial augmentations, RLE/XML rasterizer
+│   ├── dataset.py                       # Pixel-mask pair validation, transforms, explicit annotation helpers
 │   ├── model.py                         # U-Net factory (ResNet-34 / EfficientNet-B2) + Standard U-Net baseline
 │   ├── losses.py                        # Combo Loss (BCE + Dice) and Focal-Tversky Loss for micro-defects
+│   ├── metrics.py                       # Foreground pixel confusion and aggregate scores
 │   ├── train.py                         # AMP training engine, Dice/IoU tracking, checkpointing
 │   └── inference.py                     # Defect quantification, OpenCV contour extraction, overlay generator
 ├── .gitignore
@@ -155,7 +161,7 @@ dataset or weights, or validate benchmark results, checkpoint loading, or Gradio
 
 ## ⚡ Run & Test in Google Colab (One-Click / Step-by-Step)
 
-The Colab notebook provides steps for running inference on samples, launching Gradio, or training the model. GPU type and availability depend on your Colab runtime.
+The Colab notebook provides historical steps for running inference on samples, launching Gradio, or training the model. GPU type and availability depend on your Colab runtime. Review notebook cells before execution; the current local demo does not require public sharing or model downloads for a missing-checkpoint preview. Do not enable a public sharing URL or upload real inspection images to an unverified deployment.
 
 ### Option A: One-Click Interactive Notebook (Recommended)
 Click the badge below to open the complete, pre-configured Jupyter notebook:
@@ -180,29 +186,27 @@ Open a blank [Google Colab notebook](https://colab.research.google.com), set run
 !pip install -q -r requirements.txt
 ```
 
-#### Step 2: Download Real Trained Weights from GitHub Release v1.1.0
+#### Step 2: Optional — obtain the previously published checkpoint
 ```python
 import os
 os.makedirs("checkpoints", exist_ok=True)
 
-# Download genuine trained PyTorch checkpoint (~279 MB)
+# Optional historical checkpoint download; not required for the model-free UI preview
 !wget -O checkpoints/best_unet_resnet34.pth https://github.com/tahadeab-ai/surface-defect-detection-unet/releases/download/v1.1.0/best_unet_resnet34.pth
 !ls -lh checkpoints/
 ```
 
-#### Step 3: Run Inference & Generate Test Artifacts
+#### Step 3: Optional — check the checkpoint from Step 2
 ```python
-# Execute post-processing, OpenCV contour detection, and visual artifact generation
-!python -m src.inference
-!ls -lh assets/
+# This checks only that the optional local checkpoint exists, not its provenance or accuracy.
+assert os.path.isfile("checkpoints/best_unet_resnet34.pth")
 ```
 
-#### Step 4: Launch Interactive Gradio Inspection Dashboard (Public URL)
-```python
-from app.app import demo
-# Generates a shareable public URL (https://xxxx.gradio.live) to test live from your browser
-demo.launch(share=True, debug=False)
-```
+Benchmark artifact generation is disabled pending a measured, provenance-bound evaluator. The archived figures are not regenerated by the inference module.
+
+#### Step 4: Review the local interactive demo
+
+Skip Steps 2–3 if you only want to inspect the unavailable-model interface. Run the local quickstart below on a trusted machine. Do not expose the research demo through a public sharing URL or send real inspection images to an unverified deployment.
 
 #### Step 5: (Optional) Re-Train Model with Automatic Mixed Precision (AMP)
 ```python
@@ -216,37 +220,77 @@ demo.launch(share=True, debug=False)
 
 ## 🚀 Quickstart Guide (Local Environment)
 
-### 1. Clone & Set Up Environment
+### 1. Clone and prepare a Python environment
+
+The browser qualification used **Python 3.11 and Gradio 6.34.0**. The project's
+`requirements.txt` pins that Gradio version because the named example gallery
+uses APIs not available in every older Gradio release. The complete training
+dependency set was not installed or qualified in the browser run.
+
 ```bash
 git clone https://github.com/tahadeab-ai/surface-defect-detection-unet.git
 cd surface-defect-detection-unet
-
-# Create and activate virtual environment
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install project dependencies
-pip install -r requirements.txt
+source .venv/bin/activate  # On Windows PowerShell: .venv\Scripts\Activate.ps1
 ```
 
-### 2. Download Real Pretrained Weights from GitHub Release
+For a model-free UI preview, the qualified core runtime dependencies were
+installed from the versions below (the test runner also used Playwright and
+pytest, which are not required just to open the app). No checkpoint is needed.
+
 ```bash
-# Download the v1.1.0 release checkpoint (~294 MB)
+python -m pip install numpy==1.26.4 opencv-python-headless==4.10.0.84 gradio==6.34.0
+python -m pip install torch==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+python -c "import gradio; assert gradio.__version__ == '6.34.0'"
+```
+
+For the full model/training environment, install the project requirements in a
+separate appropriate Python environment. That broader install and model-ready
+inference have not been qualified by the browser checks.
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+### 2. Launch the local research demo
+
+```bash
+GRADIO_SERVER_NAME=127.0.0.1 python app/app.py
+```
+
+On Windows PowerShell:
+
+```powershell
+$env:GRADIO_SERVER_NAME = "127.0.0.1"
+python app/app.py
+```
+
+Open `http://127.0.0.1:7860`. Keep the demo local; do not expose it through a
+public sharing URL. When no compatible checkpoint is available, the UI
+remains accessible but **Analyze image** is disabled, with empty outputs and
+unavailable metrics. Uploading a synthetic image or selecting a named texture
+does not run analysis. The synthetic textures are demonstrations, not benchmark
+or verified defect labels.
+
+### 3. Optional — provide a trusted compatible checkpoint
+
+The application expects `checkpoints/best_unet_resnet34.pth`. It does not
+automatically retrieve model weights. The historical v1.1.0 release contains a
+checkpoint, which you may choose to obtain after verifying its provenance and
+applicable terms.
+
+```bash
 gh release download v1.1.0 -R tahadeab-ai/surface-defect-detection-unet -p best_unet_resnet34.pth -D checkpoints/
 ```
 
-### 3. Run Defect Inference & Inspect Predictions
-```bash
-# Execute inference pipeline on sample images
-python -m src.inference
-```
-
-### 4. Launch Interactive Gradio Inspection App
-```bash
-# Start local Gradio QA inspection dashboard
-python app/app.py
-```
-*Open your browser and navigate to `http://localhost:7860` to upload surface images, adjust segmentation thresholds, and inspect prototype QA indicators.*
+Restart the app after placing a trusted compatible checkpoint. A successful
+load does not establish calibration or real-world accuracy. The UI presents
+only the last analyzed submission: source image, predicted region overlay,
+optional binary mask, retained regions, image-mask coverage, processing time
+and submitted settings. It does not issue a quality acceptance or PASS/FAIL
+decision. Model-ready interaction and real checkpoint inference remain outside
+the missing-checkpoint browser qualification. Benchmark artifact generation
+remains disabled.
 
 ---
 
