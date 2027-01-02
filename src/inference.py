@@ -18,7 +18,7 @@ import numpy as np
 try:
     import torch
     import torch.nn as nn
-    from src.dataset import get_validation_transforms
+    from src.dataset import get_fixed_evaluation_transforms, get_validation_transforms
     from src.model import load_model_checkpoint
     HAS_TORCH = True
     no_grad = torch.no_grad
@@ -75,6 +75,8 @@ class DefectSegmenter:
         threshold: float = 0.50,
         min_contour_area: int = 15,
         target_size: Tuple[int, int] = (256, 256),
+        *,
+        preprocessing_profile: str = "legacy-clahe-uniform-1to2-v1",
     ) -> None:
         """Initialize the DefectSegmenter.
 
@@ -87,7 +89,17 @@ class DefectSegmenter:
             threshold: Confidence threshold for binary mask extraction.
             min_contour_area: Minimum area in pixels to filter out noise blobs.
             target_size: Input resolution (height, width).
+            preprocessing_profile: Historical stochastic preprocessing by default.
+                The fixed eval-clahe2-lab-rgb-v1 profile is opt-in for an
+                explicitly supplied model only, not a checkpoint-loading path.
         """
+        if type(preprocessing_profile) is not str or preprocessing_profile not in (
+            "legacy-clahe-uniform-1to2-v1", "eval-clahe2-lab-rgb-v1"
+        ):
+            raise ValueError("Unknown defect preprocessing profile.")
+        fixed_evaluation = preprocessing_profile == "eval-clahe2-lab-rgb-v1"
+        if fixed_evaluation and (model is None or checkpoint_path is not None):
+            raise ValueError("Fixed evaluation requires an explicitly supplied model and no checkpoint path.")
         if not HAS_TORCH:
             raise ImportError("PyTorch is required for DefectSegmenter. Install torch via requirements.txt.")
 
@@ -101,6 +113,9 @@ class DefectSegmenter:
         if len(target_size) != 2 or any(type(size) is not int or size <= 0 for size in target_size):
             raise ValueError("Target size must contain two positive integers.")
         self.target_size = tuple(target_size)
+        self.preprocessing_profile = preprocessing_profile
+        if fixed_evaluation:
+            self.transform = get_fixed_evaluation_transforms(image_size=self.target_size)
 
         if model is not None:
             self.model = model.to(self.device).eval()
@@ -113,7 +128,8 @@ class DefectSegmenter:
                 device=str(self.device),
             )
 
-        self.transform = get_validation_transforms(image_size=self.target_size)
+        if not fixed_evaluation:
+            self.transform = get_validation_transforms(image_size=self.target_size)
 
     @no_grad()
     def predict_image(
