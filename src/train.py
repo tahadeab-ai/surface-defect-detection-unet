@@ -21,6 +21,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 import yaml
 
+from src.checkpoint_io import save_checkpoint_atomic
 from src.dataset import (
     SurfaceDefectDataset,
     get_training_transforms,
@@ -333,16 +334,16 @@ def train_pipeline(config_path: str = "configs/config.yaml") -> Dict[str, Any]:
 
         # Checkpointing best model
         if val_dice > best_val_dice:
-            best_val_dice = val_dice
-            torch.save({
+            save_checkpoint_atomic({
                 "epoch": epoch,
                 "model_state_dict": model.state_dict(),
                 "optimizer_state_dict": optimizer.state_dict(),
-                "best_val_dice": best_val_dice,
+                "best_val_dice": val_dice,
                 "foreground_metric_version": FOREGROUND_METRIC_VERSION,
                 "val_iou": val_iou,
                 "config": config,
             }, best_ckpt_path)
+            best_val_dice = val_dice
             logger.info("--> Checkpoint saved: New best Val Dice = %.4f to %s", best_val_dice, best_ckpt_path)
 
     total_time = time.time() - start_time

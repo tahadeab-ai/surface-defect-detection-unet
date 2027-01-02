@@ -1,0 +1,304 @@
+name: Surface checkpoint publication CPU synthetic qualification
+
+on:
+  push:
+    branches: ['qual/surface-checkpoint-publication-1aacb4c8-v1']
+    paths: ['.github/workflows/surface-checkpoint-publication-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  publication:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/surface-defect-detection-unet' && github.ref == 'refs/heads/qual/surface-checkpoint-publication-1aacb4c8-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: surface-checkpoint-publication-1aacb4c8-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact direct candidate and first owner push
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import os,json,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          base="1aacb4c829ff81a63e13778dcd7673bfa6d6e29f"
+          branch="refs/heads/qual/surface-checkpoint-publication-1aacb4c8-v1"
+          workflow=".github/workflows/surface-checkpoint-publication-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          assert head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}"
+          assert event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch
+          assert event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713
+          assert os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          assert os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/surface-defect-detection-unet/"+workflow+"@"+branch
+          allowed={"src/train.py":"M","src/checkpoint_io.py":"A","tests/test_checkpoint_publication.py":"A",".github/workflows/surface-checkpoint-publication-qualification.yml":"A"}
+          before={"src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/inference.py":"5fb268f70c37a38976b8016e7482b7875a4c89f3","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","tests/test_checkpoint_loading.py":"769dddf0d357135f4194e9e26f79eac588319384","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0",".github/workflows/inference-tests.yml":"259599dac759e7bedc74eb1979ea0b86f1f5494d","README.md":"56cfae701b6a28d69f1d6385a0e9c8a414caa1a7",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/fixed-preprocessing-regression.yml":"24368e0f5e6886076c2a8b6d77b5b12ef9abb0f2","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","src/dataset.py":"d3a58d8d840e36d128a5c7540a42b66780296103","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","src/train.py":"a768c4093680a98f5678cf04aa6ead3cc1c9bb19"}
+          after={"src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/inference.py":"5fb268f70c37a38976b8016e7482b7875a4c89f3","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","tests/test_checkpoint_loading.py":"769dddf0d357135f4194e9e26f79eac588319384","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0",".github/workflows/inference-tests.yml":"259599dac759e7bedc74eb1979ea0b86f1f5494d","README.md":"56cfae701b6a28d69f1d6385a0e9c8a414caa1a7",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/fixed-preprocessing-regression.yml":"24368e0f5e6886076c2a8b6d77b5b12ef9abb0f2","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","src/dataset.py":"d3a58d8d840e36d128a5c7540a42b66780296103","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","src/train.py":"ec0f7bc0b6c6b4af25c7270df6ad7a9572a187f3","src/checkpoint_io.py":"910619d80582ae53d9a6911b0c32e42d0b8c40dd","tests/test_checkpoint_publication.py":"363b333007889e29f841a55eb4b655f8d5cd4b31"}
+          assert len(allowed)==4 and len(before)==18 and len(after)==20
+          assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items())
+          for name,state in allowed.items():
+              if state=="A": assert not git("ls-tree",base,name)
+          for name,digest in before.items(): assert git("rev-parse",base+":"+name)==digest
+          for name,digest in after.items():
+              assert stat.S_ISREG(Path(name).lstat().st_mode)
+              assert git("rev-parse","HEAD:"+name)==digest and git("hash-object","--no-filters",name)==digest
+          assert stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow)
+          assert not git("status","--porcelain","--untracked-files=all")
+          assert not git("ls-files","--others","--ignored","--exclude-standard")
+          print("SURFACE_CHECKPOINT_PUBLICATION_SOURCE_PASS delta=4 parent=18 post=20")
+          PY
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11.18'
+      - name: Install exact previously verified CPU dependency closure
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-checkpoint-publication"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp"
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          cat > "$work/requirements.txt" <<'REQ'
+          pip==26.3.1
+          setuptools==84.2.1
+          iniconfig==2.3.1
+          numpy==1.26.4
+          opencv-python-headless==4.10.0.84
+          packaging==26.4
+          pluggy==1.7.0
+          pytest==8.3.5
+          markupsafe==3.0.3
+          filelock==4.6.1
+          fsspec==2026.9.0
+          jinja2==3.1.6
+          mpmath==1.3.0
+          networkx==3.6.1
+          sympy==1.14.0
+          typing-extensions==4.16.0
+          pyyaml==6.0.5
+          tqdm==4.70.2
+          REQ
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null             timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://pypi.org/simple --no-deps -r "$work/requirements.txt"
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null             timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu --no-deps 'torch==2.7.1+cpu'
+          "$py" -B -I - <<'PY'
+          import importlib.metadata as md, sys
+          expected={"pip":"26.3.1","setuptools":"84.2.1","iniconfig":"2.3.1","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","packaging":"26.4","pluggy":"1.7.0","pytest":"8.3.5","markupsafe":"3.0.3","filelock":"4.6.1","fsspec":"2026.9.0","jinja2":"3.1.6","mpmath":"1.3.0","networkx":"3.6.1","sympy":"1.14.0","typing-extensions":"4.16.0","pyyaml":"6.0.5","tqdm":"4.70.2","torch":"2.7.1+cpu"}
+          actual={d.metadata["Name"].lower().replace("_","-"):d.version for d in md.distributions()}
+          assert sys.version_info[:3]==(3,11,18) and actual==expected
+          PY
+          "$py" -m pip check
+      - name: Actual 16 checkpoint publication cases in owned offline namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/surface-checkpoint-publication"
+          py="$work/venv/bin/python"
+          test "$(id -u)" != 0
+          test ! -e "$work/offline-runner.sh"
+          test ! -L "$work/offline-runner.sh"
+          test ! -e "$work/report.xml"
+          test ! -L "$work/report.xml"
+          test ! -e "$work/pytest"
+          test ! -L "$work/pytest"
+          cat > "$work/offline-runner.sh" <<'BASH'
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test "$$" = 1
+          "$1" -B -I - "$3" "$4" "$5" "$6" "$7" <<'PY'
+          import json,os,re,socket,subprocess,sys
+          from pathlib import Path
+          original,owned,uid_text,gid_text,ip=sys.argv[1:]
+          uid,gid=int(uid_text),int(gid_text)
+          assert uid>0 and gid>0
+          assert os.getresuid()==(uid,uid,uid) and os.getresgid()==(gid,gid,gid)
+          assert os.getgroups()==[] and os.getppid()==1
+          assert re.fullmatch(r"net:\[[0-9]+\]",original) and re.fullmatch(r"net:\[[0-9]+\]",owned)
+          assert original!=owned and os.readlink("/proc/self/ns/net")==owned
+          fields={}
+          for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+              key,sep,value=line.partition(":")
+              if key in {"CapInh","CapPrm","CapEff","CapBnd","CapAmb","NoNewPrivs"}:
+                  assert sep and key not in fields
+                  fields[key]=value.strip()
+          assert set(fields)=={"CapInh","CapPrm","CapEff","CapBnd","CapAmb","NoNewPrivs"}
+          assert all(re.fullmatch(r"[0-9a-fA-F]{16}",fields[k]) and int(fields[k],16)==0
+                     for k in ("CapInh","CapPrm","CapEff","CapBnd","CapAmb"))
+          assert fields["NoNewPrivs"]=="1"
+          assert [name for _,name in socket.if_nameindex()]==["lo"]
+          assert Path(ip).is_absolute() and Path(ip).is_file()
+          links=json.loads(subprocess.check_output([ip,"-j","link","show"],timeout=5))
+          assert isinstance(links,list) and len(links)==1 and links[0]["ifname"]=="lo"
+          assert "LOOPBACK" in links[0]["flags"] and "UP" not in links[0]["flags"]
+          for family in ("-4","-6"):
+              assert subprocess.check_output([ip,family,"route","show","table","all"],timeout=5)==b""
+          print("SURFACE_CHECKPOINT_PUBLICATION_DISTINCT_DOWN_LOOPBACK_NO_ROUTES_NO_CAPS_NNP_PASS")
+          import torch,numpy,cv2
+          assert torch.__version__=="2.7.1+cpu" and torch.version.cuda is None
+          assert numpy.__version__=="1.26.4" and cv2.__version__=="4.10.0"
+          print("SURFACE_CHECKPOINT_PUBLICATION_OFFLINE_CPU_PASS")
+          PY
+          exec "$1" -B -m pytest -q -p no:cacheprovider -o junit_family=xunit2 -o junit_logging=no -o junit_log_passing_tests=false --basetemp="$2/pytest" --junitxml="$2/report.xml" tests/test_checkpoint_publication.py
+          BASH
+          host_netns="$(readlink /proc/self/ns/net)"
+          [[ "$host_netns" =~ ^net:\[[0-9]+\]$ ]]
+          sudo --non-interactive timeout --signal=TERM --kill-after=10s 120s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc /bin/bash -c '
+              set -euo pipefail
+              owned="$(readlink /proc/self/ns/net)"
+              [[ "$owned" =~ ^net:\[[0-9]+\]$ && "$owned" != "$5" ]]
+              ip_bin="$(command -v ip)"
+              test -x "$ip_bin"
+              [[ "$ip_bin" == /* ]]
+              links="$("$ip_bin" -o link show)"
+              link_count="$(printf "%s\n" "$links" | wc -l)"
+              test "$link_count" = 1
+              printf "%s\n" "$links" | grep -Eq "^1: lo: <LOOPBACK>"
+              routes4="$("$ip_bin" -4 route show table all)"
+              routes6="$("$ip_bin" -6 route show table all)"
+              test -z "$routes4"
+              test -z "$routes6"
+              exec setpriv --reuid="$1" --regid="$2" --clear-groups --inh-caps=-all --ambient-caps=-all --bounding-set=-all --no-new-privs \
+                env -i PATH="/usr/bin:/bin" HOME="$3/home" TMPDIR="$3/tmp" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES="" OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 \
+                /bin/bash "$3/offline-runner.sh" "$4" "$3" "$5" "$owned" "$1" "$2" "$ip_bin"
+            ' -- "$(id -u)" "$(id -g)" "$work" "$py" "$host_netns"
+          printf '%s\n' 'SURFACE_CHECKPOINT_PUBLICATION_OWNED_NAMESPACE_EXIT_PASS'
+      - name: Require exact bounded JUnit receipts and immutable source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-checkpoint-publication"
+          "$work/venv/bin/python" -B -I - "$work/report.xml" <<'PY'
+          import os,sys,stat,hashlib,json
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          p=Path(sys.argv[1])
+          assert p==Path(os.environ["RUNNER_TEMP"])/"surface-checkpoint-publication"/"report.xml" and p.resolve(strict=True)==p
+          st=p.lstat()
+          assert stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==os.getuid() and 0<st.st_size<=262144
+          with os.fdopen(os.open(p,os.O_RDONLY|os.O_NOFOLLOW),"rb") as report:
+              opened=os.fstat(report.fileno())
+              raw=report.read(262145)
+              closed=os.fstat(report.fileno())
+          def identity(info):
+              return (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns,info.st_ctime_ns,info.st_nlink,info.st_uid)
+          assert identity(st)==identity(opened)==identity(closed)==identity(p.lstat())
+          assert len(raw)==st.st_size and b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw
+          root=ET.fromstring(raw)
+          if root.tag=="testsuite":
+              suite=root
+          else:
+              assert root.tag=="testsuites" and len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          assert int(suite.attrib["tests"])==16
+          assert all(int(suite.attrib.get(key,-1))==0 for key in ("failures","errors","skipped"))
+          expected={"tests.test_checkpoint_publication":["test_actual_cpu_checkpoint_first_save_and_replace_preserve_loader_contract","test_failure_before_replace_preserves_prior_bytes_and_only_cleans_owned_temp[serialize]","test_failure_before_replace_preserves_prior_bytes_and_only_cleans_owned_temp[interrupt]","test_failure_before_replace_preserves_prior_bytes_and_only_cleans_owned_temp[fsync]","test_failure_before_replace_preserves_prior_bytes_and_only_cleans_owned_temp[close]","test_failure_before_replace_preserves_prior_bytes_and_only_cleans_owned_temp[replace]","test_explicit_flush_failure_preserves_prior_bytes_before_fsync_or_replace","test_empty_serializer_output_never_replaces_existing_checkpoint","test_partial_first_save_does_not_publish_new_destination","test_observed_destination_replacement_refuses_to_clobber_it","test_changed_temporary_identity_is_not_published_or_unlinked","test_cleanup_failure_retains_original_exception_and_unpublished_owned_stage","test_non_single_link_regular_destination_refused_before_save[symlink]","test_non_single_link_regular_destination_refused_before_save[hardlink]","test_non_single_link_regular_destination_refused_before_save[directory]","test_training_best_checkpoint_call_uses_existing_payload_then_updates_best_metric"]}
+          wanted=Counter((group,name) for group,names in expected.items() for name in names)
+          cases=suite.findall("testcase")
+          assert len(expected)==1 and sum(map(len,expected.values()))==16
+          assert len(wanted)==16 and all(count==1 for count in wanted.values())
+          assert len(cases)==16 and len(list(root.iter("testcase")))==16 and all(child.tag=="testcase" for child in suite)
+          assert not any(node.tag in {"failure","error","skipped"} for node in root.iter())
+          actual=Counter((case.attrib["classname"],case.attrib["name"]) for case in cases)
+          assert actual==wanted and all(len(case)==0 for case in cases)
+          for group,names in expected.items():
+              for name in names:
+                  print("SURFACE_CHECKPOINT_PUBLICATION_TEST_PASS "+json.dumps({"class":group,"name":name},separators=(",",":")))
+          print("SURFACE_CHECKPOINT_PUBLICATION_JUNIT_PASS checkpoint_publication=16 total=16 bytes="+str(len(raw))+" sha256="+hashlib.sha256(raw).hexdigest())
+          PY
+      - name: Always reprove exact source and all untracked worktree state
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import os,json,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          base="1aacb4c829ff81a63e13778dcd7673bfa6d6e29f"
+          branch="refs/heads/qual/surface-checkpoint-publication-1aacb4c8-v1"
+          workflow=".github/workflows/surface-checkpoint-publication-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          assert head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}"
+          assert event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch
+          assert event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713
+          assert os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/surface-defect-detection-unet" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1"
+          assert os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/surface-defect-detection-unet/"+workflow+"@"+branch
+          allowed={"src/train.py":"M","src/checkpoint_io.py":"A","tests/test_checkpoint_publication.py":"A",".github/workflows/surface-checkpoint-publication-qualification.yml":"A"}
+          before={"src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/inference.py":"5fb268f70c37a38976b8016e7482b7875a4c89f3","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","tests/test_checkpoint_loading.py":"769dddf0d357135f4194e9e26f79eac588319384","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0",".github/workflows/inference-tests.yml":"259599dac759e7bedc74eb1979ea0b86f1f5494d","README.md":"56cfae701b6a28d69f1d6385a0e9c8a414caa1a7",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/fixed-preprocessing-regression.yml":"24368e0f5e6886076c2a8b6d77b5b12ef9abb0f2","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","src/dataset.py":"d3a58d8d840e36d128a5c7540a42b66780296103","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","src/train.py":"a768c4093680a98f5678cf04aa6ead3cc1c9bb19"}
+          after={"src/model.py":"b25286c4a2ae9aabfdbdcaf6684e3f4cffe809c0","src/inference.py":"5fb268f70c37a38976b8016e7482b7875a4c89f3","src/__init__.py":"291abd7e893393af05183bf59e3bf173fae26c84","requirements.txt":"4e359e222a8d3860bdf94b8b5779711175f8b950","tests/test_checkpoint_loading.py":"769dddf0d357135f4194e9e26f79eac588319384","tests/test_foreground_metrics.py":"5d2b37e372287b7e6c5de68363119afd2ddacda0",".github/workflows/inference-tests.yml":"259599dac759e7bedc74eb1979ea0b86f1f5494d","README.md":"56cfae701b6a28d69f1d6385a0e9c8a414caa1a7",".github/workflows/security.yml":"6e94a868175ecee84e18cc0909bd19d5085f2ee4",".github/workflows/dataset-integrity.yml":"65b5fc160cd638302a79e86f898429171da2586b",".github/workflows/fixed-preprocessing-regression.yml":"24368e0f5e6886076c2a8b6d77b5b12ef9abb0f2","src/metrics.py":"34df83b7a841447cd751b6a66dcffb46f50d18e4","src/losses.py":"355d2230d92e678d99eee634a190f1490dc6b839","src/dataset.py":"d3a58d8d840e36d128a5c7540a42b66780296103","configs/config.yaml":"2650821696fcfefd8c7cf3f5006b2256cd9980e4","configs/config_baseline.yaml":"1d0d820fdaf75d3ccb4042fd77ee0de930544941",".gitignore":"63c2ee7a20ebb9b2b7056ea405e0f6d15deb565a","src/train.py":"ec0f7bc0b6c6b4af25c7270df6ad7a9572a187f3","src/checkpoint_io.py":"910619d80582ae53d9a6911b0c32e42d0b8c40dd","tests/test_checkpoint_publication.py":"363b333007889e29f841a55eb4b655f8d5cd4b31"}
+          assert len(allowed)==4 and len(before)==18 and len(after)==20
+          assert sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items())
+          for name,state in allowed.items():
+              if state=="A": assert not git("ls-tree",base,name)
+          for name,digest in before.items(): assert git("rev-parse",base+":"+name)==digest
+          for name,digest in after.items():
+              assert stat.S_ISREG(Path(name).lstat().st_mode)
+              assert git("rev-parse","HEAD:"+name)==digest and git("hash-object","--no-filters",name)==digest
+          assert stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow)
+          assert not git("status","--porcelain","--untracked-files=all")
+          assert not git("ls-files","--others","--ignored","--exclude-standard")
+          print("SURFACE_CHECKPOINT_PUBLICATION_FINAL_EXACT_SOURCE_PASS delta=4 parent=18 post=20")
+          PY
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          git_status="$(git status --porcelain --untracked-files=all)"
+          test -z "$git_status"
+          printf '%s\n' 'SURFACE_CHECKPOINT_PUBLICATION_IMMUTABLE_SOURCE_PASS'
+      - name: Always reprove the exact dependency version lock
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/surface-checkpoint-publication"
+          test -d "$work"
+          test ! -L "$work"
+          test -d "$work/venv"
+          test ! -L "$work/venv"
+          test -d "$work/home"
+          test ! -L "$work/home"
+          test -d "$work/tmp"
+          test ! -L "$work/tmp"
+          py="$work/venv/bin/python"
+          test -x "$py"
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=5s 30s "$py" -B -I - "$work" <<'PY'
+          import hashlib,importlib.metadata as md,re,stat,sys
+          from pathlib import Path
+          work=Path(sys.argv[1])
+          assert work.resolve(strict=True)==work
+          lock=work/"requirements.txt"
+          st=lock.lstat()
+          assert stat.S_ISREG(st.st_mode) and st.st_size==302
+          raw=lock.read_bytes()
+          assert len(raw)==302 and hashlib.sha256(raw).hexdigest()=="1d22aa2ef9bba8867eed592de254111a53a43ba13fa257438c22b66d47ca6467"
+          assert sys.version_info[:3]==(3,11,18) and Path(sys.prefix)==work/"venv"
+          assert sys.base_prefix!=sys.prefix
+          expected={"pip":"26.3.1","setuptools":"84.2.1","iniconfig":"2.3.1","numpy":"1.26.4","opencv-python-headless":"4.10.0.84","packaging":"26.4","pluggy":"1.7.0","pytest":"8.3.5","markupsafe":"3.0.3","filelock":"4.6.1","fsspec":"2026.9.0","jinja2":"3.1.6","mpmath":"1.3.0","networkx":"3.6.1","sympy":"1.14.0","typing-extensions":"4.16.0","pyyaml":"6.0.5","tqdm":"4.70.2","torch":"2.7.1+cpu"}
+          actual={}
+          for dist in md.distributions():
+              name=re.sub(r"[-_.]+","-",dist.metadata["Name"]).lower()
+              assert name not in actual
+              actual[name]=dist.version
+          assert len(expected)==19 and actual==expected
+          print("SURFACE_CHECKPOINT_PUBLICATION_FINAL_DEPENDENCY_VERSION_LOCK_PASS")
+          PY
+          env -i PATH="/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" PIP_CONFIG_FILE=/dev/null PIP_NO_INDEX=1 PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=5s 30s "$py" -B -I -m pip check
+          printf '%s\n' 'SURFACE_CHECKPOINT_PUBLICATION_FINAL_PIP_CHECK_PASS'
