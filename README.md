@@ -24,7 +24,7 @@ The revised interface has named synthetic example controls, concise prediction m
 
 ### Responsive missing-checkpoint interface (actual browser captures)
 
-The following original, unmodified screenshots come from the [stacked Gradio 6.34.0 qualification](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53130139227) at `9d47c6f1`. The real local browser selected a synthetic example and uploaded a generated image while the required checkpoint was absent. The captured app, inference, requirements and test source blobs are unchanged in the integrated source. **Analyze stayed disabled, metrics and prediction images remained empty, and no inspection ran.** Desktop and compact viewports were tested in light and dark mode; the examples are not benchmark or user images.
+The following original, unmodified screenshots come from the [stacked Gradio 6.34.0 qualification](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53130139227) at `9d47c6f1`. The real local browser selected a synthetic example and uploaded a generated image while the required checkpoint was absent. The captured app, inference, requirements and test source blobs were verified at their integration point; these captures do not represent later source changes. **Analyze stayed disabled, metrics and prediction images remained empty, and no inspection ran.** Desktop and compact viewports were tested in light and dark mode; the examples are not benchmark or user images.
 
 | Desktop · light | Desktop · dark |
 | :---: | :---: |
@@ -87,6 +87,22 @@ For micro-defect applications, our codebase also provides **Focal-Tversky Loss**
 
 The [v1.1.0 training history](https://github.com/tahadeab-ai/surface-defect-detection-unet/releases/download/v1.1.0/training_history.json) contains 30 epochs for the reported ResNet-34 U-Net run. Peak validation IoU was **0.7559** and peak validation Dice was **0.8610**. At the last epoch, validation loss was **0.5142** and training loss was **0.4045**. These are recorded validation results, not a new rerun, an independent test-set benchmark, or a measurement of inference latency or throughput. The release does not provide comparative results for the other model configurations.
 
+The current training code uses the [foreground pixel metrics contract](docs/FOREGROUND_METRICS.md) with integer pixel-confusion totals and explicit zero-denominator behavior. This differs from the historical smoothed batch-level scores. The recorded release values have not been recalculated under the new contract and must not be used as a direct comparison with future runs.
+
+## Current development verification and training outputs
+
+At source revision [`199d4694`](https://github.com/tahadeab-ai/surface-defect-detection-unet/tree/199d4694cbf6dc0a78797d4e79c3282a63eef1da), the ordinary hosted CPU checks passed:
+
+| Verification | Actual cases | Scope |
+| --- | ---: | --- |
+| [Inference admission CI](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53301269981) | 104 + 59 | Fast source, presentation, synthetic overlay and JSON history tests; CPU checkpoint and inference-boundary checks with tiny synthetic tensors. |
+| [Dataset and metrics CI](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53301269971) | 93 | Explicit image/mask pair admission and foreground metrics with synthetic inputs. |
+| [Security check](https://github.com/tahadeab-ai/surface-defect-detection-unet/actions/runs/53301270058) | — | Gitleaks reported no leaks in that run; this is not a complete security audit. |
+
+The two test workflows passed 256 cases in total (the dataset/metrics run also reported three warnings). These are source and synthetic CPU checks, not a newly trained model, an independent industrial benchmark, verification of the released checkpoint's accuracy, or a model-ready browser acceptance test. The earlier missing-checkpoint screenshots above remain dated evidence of that specific fixture.
+
+Training now writes each best checkpoint through [`src/checkpoint_io.py`](src/checkpoint_io.py) and the final training history through [`src/history_io.py`](src/history_io.py). Each uses a same-directory temporary file, successful serialization, flush, file fsync and close before replacing its own destination. History serialization rejects nonfinite JSON values rather than silently publishing NaN or Infinity. A failure before replacement leaves the previous file in place under the single cooperating local writer contract. These are separate per-file operations: a new checkpoint may already exist if history publication fails. No directory fsync, multi-file transaction, power-loss durability, hostile/concurrent-writer protection, or preservation of original file mode/ACL is promised. Historical release artifacts are unchanged.
+
 ---
 
 ## 🖼️ Visual Demonstrations
@@ -137,7 +153,8 @@ surface-defect-detection-unet/
 │   ├── COLAB_RUNBOOK.md                 # Complete manual execution runbook for Google Colab (T4 GPU)
 │   ├── DATASET_CONTRACT.md              # Supported paired pixel-mask layout and split admission
 │   ├── FOREGROUND_METRICS.md            # Pixel-level metric method and limitations
-│   └── DEMO_UI_CONTRACT.md              # Research demo behavior and qualification evidence
+│   ├── DEMO_UI_CONTRACT.md              # Research demo behavior and qualification evidence
+│   └── DEMO_UI_SCREENSHOTS.md          # Earlier missing-checkpoint browser capture provenance
 ├── notebooks/
 │   └── defect_segmentation_colab.ipynb  # Self-contained Google Colab execution pipeline
 ├── src/
@@ -146,6 +163,8 @@ surface-defect-detection-unet/
 │   ├── model.py                         # U-Net factory (ResNet-34 / EfficientNet-B2) + Standard U-Net baseline
 │   ├── losses.py                        # Combo Loss (BCE + Dice) and Focal-Tversky Loss for micro-defects
 │   ├── metrics.py                       # Foreground pixel confusion and aggregate scores
+│   ├── checkpoint_io.py                # Per-file failure-atomic checkpoint publication
+│   ├── history_io.py                   # Strict finite JSON history publication
 │   ├── train.py                         # AMP training engine, Dice/IoU tracking, checkpointing
 │   └── inference.py                     # Defect quantification, OpenCV contour extraction, overlay generator
 ├── .gitignore
